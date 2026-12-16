@@ -52,6 +52,18 @@ final class GatewayTools
                 '_meta' => $meta,
             ],
             [
+                'name' => 'gateway_login',
+                'title' => 'Log in to a server',
+                'description' => 'Start the OAuth login of a server of this session\'s profile and get the link the user opens in a browser. The login finishes there; then the server\'s tools work.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => ['server' => ['type' => 'string', 'description' => 'The server, such as conneqt.']],
+                    'required' => ['server'],
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'openWorldHint' => true],
+                '_meta' => $meta,
+            ],
+            [
                 'name' => 'gateway_call',
                 'title' => 'Call an upstream tool',
                 'description' => 'Run a tool of this session\'s profile by server and tool name, for clients that do not refresh their tool list. Prefer the <server>__<tool> tools when they are listed.',

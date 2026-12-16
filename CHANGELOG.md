@@ -42,3 +42,11 @@ versions follow [semantic versioning](https://semver.org/).
 - HTTP upstreams with a bearer token or headers from the store, asked for on every request (a changed secret is used
   at once); 60 s timeout by default; stdio `env:` values may be `secret:<name>`. A refused token or a missing secret
   is said plainly. A request a server sends inside an SSE answer (elicitation, sampling) is forwarded too.
+- OAuth (phase 5): `mcp-gateway login <server>` (or `gateway_login` in a session) discovers the authorization
+  server, registers a native client the first time (its loopback port kept with the registration), and logs in with
+  PKCE; the service takes the callback on `127.0.0.1` for at most five minutes and checks `state` (and `iss`). The
+  token set is kept encrypted in the token store. The service refreshes every token 10 minutes before it expires (at
+  half its life when that is shorter), on its own timer, one at a time; a rotated refresh token is stored first; a
+  401 gets one refresh and one retry; a refused refresh marks the login as needed (`login_needed`, `login.needed`)
+  and is not tried again. `logout <server>`; `status`, `server:list` and `gateway_status` show logins that are
+  needed. Every refresh is in `<home>/log/refresh.jsonl`, never a token.

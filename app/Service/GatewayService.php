@@ -6,6 +6,7 @@ namespace App\Service;
 
 use App\Config\ServerConfig;
 use App\Gateway;
+use App\OAuth\LoginNeeded;
 use TheVosCache\McpSuite\Common\Support\AtomicFile;
 use TheVosCache\McpSuite\Service\Server\Service;
 use TheVosCache\McpSuite\Service\Server\ServiceDefinition;
@@ -47,12 +48,14 @@ final class GatewayService extends ServiceDefinition
         'profile.list', 'profile.add', 'profile.update', 'profile.remove',
         'session.list', 'session.close', 'tools.refresh', 'log.tail',
         'secret.set', 'secret.forget', 'secret.list',
+        'login.start', 'login.status', 'logout',
     ];
 
     /** What a worker may call: config and cache, its session's reports, and the secrets of its servers. */
     public const array WORKER = [
         'server.list', 'profile.list', 'config.get', 'cache.tools', 'cache.store', 'refresh.failed',
-        'worker.session', 'call.log', 'upstream.log', 'upstream.restarted', 'token.get',
+        'worker.session', 'call.log', 'upstream.log', 'upstream.restarted', 'token.get', 'token.failed',
+        'login.start', 'login.status',
     ];
 
     public function clientKinds(): array
@@ -74,6 +77,7 @@ final class GatewayService extends ServiceDefinition
             new CacheMethods($this->state),
             new LogMethods($this->state),
             new SecretMethods($this->state),
+            new LoginMethods($this->state),
         ];
     }
 
@@ -94,7 +98,7 @@ final class GatewayService extends ServiceDefinition
                 $config->servers,
             )),
             'sessions' => count($this->state->sessions->all()),
-            'logins_needed' => [],
+            'logins_needed' => $this->state->loginsNeeded($service),
         ];
     }
 
@@ -111,6 +115,16 @@ final class GatewayService extends ServiceDefinition
         $service->timers()->every(1.0, fn () => $this->state->pickUpHandEdit($service));
         // A session whose worker ended is dropped within a quarter second.
         $service->timers()->every(0.25, fn () => $this->state->sessions->reap($service));
+        // OAuth tokens are refreshed before they expire, whether or not a server is used (decision 6); after the
+        // computer slept, the first tick refreshes what expired.
+        $service->timers()->every(1.0, function () use ($service): void {
+            $refreshed = $this->state->tokens->refreshDue(function (string $server) use ($service): void {
+                $this->state->loginNeededError(new LoginNeeded($server), $service);
+            });
+            foreach ($refreshed as $server) {
+                $service->emit('token.refreshed', ['server' => $server]);
+            }
+        });
     }
 
     public function stopping(Service $service): void

@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Config\ServerConfig;
+use App\OAuth\LoginNeeded;
+use App\OAuth\OAuthStore;
 use App\Secrets\SecretProblem;
+use RuntimeException;
 use TheVosCache\McpSuite\Service\Server\Call;
 use TheVosCache\McpSuite\Service\Server\Handler;
 use TheVosCache\McpSuite\Service\Server\ServiceError;
@@ -29,7 +32,10 @@ final readonly class SecretMethods implements Handler
             return match ($call->method) {
                 'secret.set' => $this->set($call),
                 'secret.forget' => $this->forget($call),
-                'secret.list' => ['secrets' => $this->state->secrets->list()],
+                'secret.list' => ['secrets' => array_values(array_filter(
+                    $this->state->secrets->list(),
+                    fn (array $secret): bool => ! str_starts_with($secret['name'], OAuthStore::PREFIX),
+                ))],
                 'token.get' => $this->token($call),
                 default => throw ServiceError::notFound("No method {$call->method}."),
             };
@@ -44,6 +50,9 @@ final readonly class SecretMethods implements Handler
     private function set(Call $call): array
     {
         $name = $call->string('name');
+        if (str_starts_with($name, OAuthStore::PREFIX)) {
+            throw ServiceError::invalid("Names starting with '".OAuthStore::PREFIX."' are the gateway's own: log in with `mcp-gateway login <server>` instead.");
+        }
         $value = $call->params['value'] ?? null;
         if (! is_string($value) || $value === '') {
             throw ServiceError::invalid('secret.set needs a value.');
@@ -79,6 +88,16 @@ final readonly class SecretMethods implements Handler
         $server = $this->state->config($call->service)->servers[$name] ?? null;
         if (! $server instanceof ServerConfig) {
             throw ServiceError::notFound("There is no server named {$name}.");
+        }
+
+        if ($server->authKind() === 'oauth') {
+            try {
+                return ['token' => $this->state->tokens->token($name), 'headers' => [], 'env' => [], 'expires_at' => $this->state->tokens->status($name)['expires_at']];
+            } catch (LoginNeeded $needed) {
+                throw $this->state->loginNeededError($needed, $call->service);
+            } catch (RuntimeException $exception) {
+                throw new ServiceError('upstream', $exception->getMessage());
+            }
         }
 
         $auth = is_array($server->auth) ? $server->auth : [];

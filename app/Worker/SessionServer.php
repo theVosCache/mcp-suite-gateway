@@ -184,6 +184,7 @@ final class SessionServer implements UpstreamHandler
             'gateway_status' => [self::text($this->statusText()), []],
             'gateway_use' => $this->use($arguments['profile'] ?? null),
             'gateway_call' => [$this->gatewayCall($arguments, $objectArguments->arguments ?? null), []],
+            'gateway_login' => [$this->login((string) ($arguments['server'] ?? '')), []],
             default => [$this->routed($name, $objectArguments), []],
         };
     }
@@ -302,7 +303,14 @@ final class SessionServer implements UpstreamHandler
             $request['_meta'] = (object) ['progressToken' => $this->progressToken];
         }
         try {
-            $result = $this->upstreams->client($server)->request('tools/call', $request);
+            try {
+                $result = $this->upstreams->client($server)->request('tools/call', $request);
+            } catch (AuthorizationRequiredException $exception) {
+                throw_if($config->authKind() !== 'oauth', $exception);
+                // A 401 with a token that looked valid: one refresh, one retry.
+                $this->link->call('token.failed', ['server' => $server]);
+                $result = $this->upstreams->client($server)->request('tools/call', $request);
+            }
             $ok = ($result->isError ?? false) !== true;
             if ($this->upstreams->restarted($server)) {
                 $this->link->tell('upstream.restarted', ['server' => $server]);
@@ -381,8 +389,45 @@ final class SessionServer implements UpstreamHandler
             "Session {$this->session}.",
             'Profile: '.($this->profiles === [] ? 'none picked (use gateway_use).' : $this->profileLabel().'.'),
             'Connected: '.($connected === [] ? 'nothing yet (servers start on their first call).' : implode(', ', $connected).'.'),
-            'Logins needed: none.',
+            'Logins needed: '.$this->loginsNeeded(),
         ]);
+    }
+
+    private function loginsNeeded(): string
+    {
+        $needed = [];
+        foreach ($this->servers as $server) {
+            $config = $this->upstreams->server($server);
+            if (! $config instanceof ServerConfig || $config->authKind() !== 'oauth') {
+                continue;
+            }
+            try {
+                if ($this->link->call('login.status', ['server' => $server])['state'] !== 'ok') {
+                    $needed[] = $server;
+                }
+            } catch (Throwable) {
+                $needed[] = $server;
+            }
+        }
+
+        return $needed === [] ? 'none.' : implode(', ', $needed).' (use gateway_login, or the user runs `mcp-gateway login <server>`).';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function login(string $server): array
+    {
+        if ($server === '') {
+            return self::failure('gateway_login needs server.');
+        }
+        try {
+            $link = (string) $this->link->call('login.start', ['server' => $server])['link'];
+        } catch (Throwable $exception) {
+            return self::failure($exception->getMessage());
+        }
+
+        return self::text("Open this link to log in to {$server}: {$link}\nThe login finishes in the browser (within five minutes); then {$server}'s tools work.");
     }
 
     private function profileLabel(): string

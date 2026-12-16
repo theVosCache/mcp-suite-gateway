@@ -37,6 +37,20 @@ abstract class GatewayCommand extends Command
         return null;
     }
 
+    /**
+     * The next event of a subscription, or null after $timeout seconds.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function nextEvent(float $timeout): ?array
+    {
+        try {
+            return $this->client()->nextEvent($timeout);
+        } catch (RuntimeException) {
+            return null;
+        }
+    }
+
     protected function sayError(string $message): void
     {
         $this->getOutput()->getErrorStyle()->writeln("<error>{$message}</error>");

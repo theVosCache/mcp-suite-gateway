@@ -60,7 +60,7 @@ it('lists only the gateway tools until a profile is picked, always loaded', func
 
     $tools = $session->tools();
 
-    expect(array_column($tools, 'name'))->toBe(['gateway_profiles', 'gateway_use', 'gateway_status', 'gateway_call'])
+    expect(array_column($tools, 'name'))->toBe(['gateway_profiles', 'gateway_use', 'gateway_status', 'gateway_login', 'gateway_call'])
         ->and($tools[0]['_meta']['anthropic/alwaysLoad'])->toBeTrue()
         ->and($tools[0]['annotations']['readOnlyHint'])->toBeTrue()
         ->and($tools[1]['annotations']['readOnlyHint'])->toBeFalse();

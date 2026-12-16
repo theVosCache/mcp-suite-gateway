@@ -7,6 +7,8 @@ namespace App\Providers;
 use App\Cache\ToolCache;
 use App\Config\ConfigStore;
 use App\Gateway;
+use App\OAuth\OAuthStore;
+use App\OAuth\OAuthTokens;
 use App\Secrets\SecretStore;
 use App\Service\GatewayService;
 use App\Service\ServiceState;
@@ -14,6 +16,7 @@ use App\Service\Sessions;
 use App\Setup\GatewaySetup;
 use App\Support\CallLog;
 use App\Support\GatewayLog;
+use App\Support\RefreshLog;
 use Illuminate\Support\ServiceProvider;
 use TheVosCache\McpSuite\Common\Home\HomeFolder;
 use TheVosCache\McpSuite\Common\Setup\SetupDefinition;
@@ -37,7 +40,8 @@ final class AppServiceProvider extends ServiceProvider
                 new ToolCache($home->in('cache', 'tools')),
                 new CallLog($home->in('log', 'calls.jsonl')),
                 new Sessions(Gateway::command(), $home->path),
-                new SecretStore($home->in('secrets.json'), $home->in('secret.key')),
+                $secrets = new SecretStore($home->in('secrets.json'), $home->in('secret.key')),
+                new OAuthTokens(new OAuthStore($secrets), new RefreshLog($home->in('log', 'refresh.jsonl'))),
             );
         });
         $this->app->singleton(ServiceDefinition::class, fn (): GatewayService => new GatewayService(

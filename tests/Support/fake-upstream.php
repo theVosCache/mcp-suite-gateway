@@ -142,6 +142,10 @@ function fake_handle(array $msg, callable $send, ?callable $read = null): void
     }
 }
 
+if (defined('FAKE_UPSTREAM_LIBRARY')) {
+    return; // included for its functions (fake-oauth.php)
+}
+
 if (PHP_SAPI === 'cli') {
     $send = function (array $m): void {
         fwrite(STDOUT, json_encode($m, JSON_UNESCAPED_SLASHES)."\n");
