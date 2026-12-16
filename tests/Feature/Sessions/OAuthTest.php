@@ -3,11 +3,11 @@
 declare(strict_types=1);
 
 use App\OAuth\OAuthStore;
-use App\Secrets\SecretStore;
 use Symfony\Component\Process\Process;
 use Tests\Support\FakeOAuthServer;
 use Tests\Support\GatewayProcesses as Gateway;
 use Tests\Support\McpSession;
+use TheVosCache\McpSuite\Common\Secrets\SecretStore;
 use TheVosCache\McpSuite\Service\Server\ServiceError;
 
 function logIn(string $home, string $server = 'cc'): void

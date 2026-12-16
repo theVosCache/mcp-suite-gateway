@@ -9,7 +9,6 @@ use App\Config\ConfigStore;
 use App\Gateway;
 use App\OAuth\OAuthStore;
 use App\OAuth\OAuthTokens;
-use App\Secrets\SecretStore;
 use App\Service\GatewayService;
 use App\Service\ServiceState;
 use App\Service\Sessions;
@@ -20,6 +19,7 @@ use App\Support\RefreshLog;
 use App\Update\StopServiceAfterUpdate;
 use Illuminate\Support\ServiceProvider;
 use TheVosCache\McpSuite\Common\Home\HomeFolder;
+use TheVosCache\McpSuite\Common\Secrets\SecretStore;
 use TheVosCache\McpSuite\Common\Setup\SetupDefinition;
 use TheVosCache\McpSuite\Common\Tool;
 use TheVosCache\McpSuite\Common\Update\AfterUpdate;
@@ -43,7 +43,7 @@ final class AppServiceProvider extends ServiceProvider
                 new ToolCache($home->in('cache', 'tools')),
                 new CallLog($home->in('log', 'calls.jsonl')),
                 new Sessions(Gateway::command(), $home->path),
-                $secrets = new SecretStore($home->in('secrets.json'), $home->in('secret.key')),
+                $secrets = SecretStore::inFolder($home->path, Gateway::tool()->name, Gateway::tool()->name.' secret:forget <name>'),
                 new OAuthTokens(new OAuthStore($secrets), new RefreshLog($home->in('log', 'refresh.jsonl'))),
             );
         });

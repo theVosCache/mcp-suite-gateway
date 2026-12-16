@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\OAuth;
 
-use App\Secrets\SecretStore;
+use TheVosCache\McpSuite\Common\Secrets\SecretStore;
 
 /**
  * A server's OAuth state (client registration, endpoints, token set) as one encrypted entry in the token store,

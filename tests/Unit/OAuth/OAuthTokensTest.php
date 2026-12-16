@@ -5,10 +5,10 @@ declare(strict_types=1);
 use App\OAuth\LoginNeeded;
 use App\OAuth\OAuthStore;
 use App\OAuth\OAuthTokens;
-use App\Secrets\SecretStore;
 use App\Support\RefreshLog;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use TheVosCache\McpSuite\Common\Secrets\SecretStore;
 
 function oauthStore(string $home): OAuthStore
 {

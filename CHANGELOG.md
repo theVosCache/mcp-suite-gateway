@@ -5,6 +5,13 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- The token store is the common package's `SecretStore` (common 0.2.0), no longer the gateway's own copy. The files
+  (`secrets.json`, `secret.key`) keep the same format, so the secrets and OAuth logins of an earlier version still
+  read.
+- Service package 0.1.1: the service also stops cleanly on SIGHUP, and a stop signal that comes while it starts no
+  longer leaves it running.
+
 ## [0.2.1] - 2026-12-16
 
 ### Fixed

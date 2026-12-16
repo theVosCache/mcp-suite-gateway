@@ -10,9 +10,9 @@ use App\Config\GatewayConfig;
 use App\OAuth\LoginNeeded;
 use App\OAuth\OAuthStore;
 use App\OAuth\OAuthTokens;
-use App\Secrets\SecretStore;
 use App\Support\CallLog;
 use App\Support\GatewayLog;
+use TheVosCache\McpSuite\Common\Secrets\SecretStore;
 use TheVosCache\McpSuite\Service\Server\Service;
 use TheVosCache\McpSuite\Service\Server\ServiceError;
 

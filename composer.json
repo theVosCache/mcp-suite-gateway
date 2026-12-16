@@ -15,8 +15,8 @@
         "laravel-zero/framework": "^13.0",
         "laravel/mcp": "^1.4",
         "symfony/yaml": "^7.4",
-        "thevoscache/mcp-suite-common": "^0.1",
-        "thevoscache/mcp-suite-service": "^0.1",
+        "thevoscache/mcp-suite-common": "^0.2",
+        "thevoscache/mcp-suite-service": "^0.1.1",
         "thevoscache/mcp-suite-tui": "^0.2"
     },
     "require-dev": {

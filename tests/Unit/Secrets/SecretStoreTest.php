@@ -2,74 +2,43 @@
 
 declare(strict_types=1);
 
-use App\Secrets\SecretProblem;
-use App\Secrets\SecretStore;
+use App\Service\ServiceState;
+use TheVosCache\McpSuite\Common\Secrets\SecretProblem;
+use TheVosCache\McpSuite\Common\Secrets\SecretStore;
 
-function store(string $home): SecretStore
-{
-    return new SecretStore($home.'/secrets.json', $home.'/secret.key');
-}
+// The store itself is the common package's (tested there); this checks how the gateway sets it up.
 
-it('creates its key with the first secret, and keeps every value encrypted in a private file', function (): void {
-    $store = store($this->home);
-    expect(file_exists($this->home.'/secret.key'))->toBeFalse();
+it('keeps the gateway\'s secrets in its home with the common package\'s store', function (): void {
+    $secrets = app(ServiceState::class)->secrets;
 
-    $store->set('search', 'tw_live_abc123');
+    $secrets->set('search', 'tw_live_abc123');
 
-    clearstatcache();
-    $file = (string) file_get_contents($this->home.'/secrets.json');
-    expect(fileperms($this->home.'/secret.key') & 0777)->toBe(0600)
-        ->and(fileperms($this->home.'/secrets.json') & 0777)->toBe(0600)
-        ->and($file)->not->toContain('tw_live_abc123')->not->toContain(base64_encode('tw_live_abc123'))
-        ->and(store($this->home)->get('search'))->toBe('tw_live_abc123');
+    expect($secrets)->toBeInstanceOf(SecretStore::class)
+        ->and(file_exists($this->home.'/secrets.json'))->toBeTrue()
+        ->and(file_exists($this->home.'/secret.key'))->toBeTrue()
+        ->and(SecretStore::inFolder($this->home)->get('search'))->toBe('tw_live_abc123');
 });
 
-it('lists names, when they were set and the last four characters only', function (): void {
-    $store = store($this->home);
-    $store->set('search', 'tw_live_abc123');
-    $store->set('short', 'abc');
+it('reads the secrets an earlier gateway wrote', function (): void {
+    // secrets.json and secret.key as the gateway's own store wrote them before 0.3.0: the same format.
+    $key = sodium_crypto_aead_xchacha20poly1305_ietf_keygen();
+    $nonce = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
+    file_put_contents($this->home.'/secret.key', base64_encode($key)."\n");
+    file_put_contents($this->home.'/secrets.json', json_encode(['version' => 1, 'secrets' => ['search' => [
+        'nonce' => base64_encode($nonce),
+        'value' => base64_encode(sodium_crypto_aead_xchacha20poly1305_ietf_encrypt('tw_live_abc123', 'search', $nonce, $key)),
+        'set_at' => '2026-12-16T09:00:00Z',
+    ]]]));
 
-    $list = $store->list();
-
-    expect(array_column($list, 'name'))->toBe(['search', 'short'])
-        ->and($list[0]['last4'])->toBe('…c123')
-        ->and($list[1]['last4'])->toBeNull()
-        ->and($list[0]['readable'])->toBeTrue()
-        ->and(json_encode($list))->not->toContain('tw_live');
+    expect(app(ServiceState::class)->secrets->get('search'))->toBe('tw_live_abc123');
 });
 
-it('forgets a secret', function (): void {
-    $store = store($this->home);
-    $store->set('search', 'x1234');
-
-    $store->forget('search');
-
-    expect($store->get('search'))->toBeNull()->and($store->list())->toBe([]);
-});
-
-it('binds a value to its name: a value moved to another name does not decrypt', function (): void {
-    $store = store($this->home);
-    $store->set('a', 'value-a');
-    $store->set('b', 'value-b');
-    $data = json_decode((string) file_get_contents($this->home.'/secrets.json'), true);
-    $data['secrets']['b'] = $data['secrets']['a'];
-    file_put_contents($this->home.'/secrets.json', json_encode($data));
-
-    expect(store($this->home)->get('b'))->toBeNull()
-        ->and(store($this->home)->list()[1]['readable'])->toBeFalse();
-});
-
-it('never makes a new key over secrets that need the old one', function (): void {
-    store($this->home)->set('search', 'tw_live_abc123');
+it('names the gateway and its forget command when the key is gone', function (): void {
+    $secrets = app(ServiceState::class)->secrets;
+    $secrets->set('search', 'tw_live_abc123');
     unlink($this->home.'/secret.key');
-    $store = store($this->home);
+    $secrets->wipe();
 
-    expect(fn () => $store->set('other', 'x'))->toThrow(SecretProblem::class, 'secret.key is gone')
-        ->and(file_exists($this->home.'/secret.key'))->toBeFalse()
-        ->and($store->list()[0])->toMatchArray(['name' => 'search', 'readable' => false])
-        ->and($store->get('search'))->toBeNull();
+    expect(fn () => $secrets->set('other', 'x'))
+        ->toThrow(SecretProblem::class, 'forget those secrets (mcp-gateway secret:forget <name>) before setting new ones');
 });
-
-it('refuses a name that is not a plain name', function (): void {
-    store($this->home)->set('bad name', 'x');
-})->throws(SecretProblem::class, "'bad name' cannot be a secret name");
