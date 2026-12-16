@@ -47,6 +47,11 @@ final class SessionServer implements UpstreamHandler
 
     private const string SEPARATOR = '__';
 
+    /** Claude Code names a tool mcp__<entry>__<tool> and leaves out names over 128 characters. */
+    private const string ENTRY_PREFIX = 'mcp__mcp-gateway__';
+
+    private const int MAX_NAME = 128;
+
     private ?string $client = null;
 
     /** @var list<string> the picked profiles */
@@ -155,7 +160,7 @@ final class SessionServer implements UpstreamHandler
             try {
                 foreach ($this->upstreams->tools($server)['tools'] as $tool) {
                     $named = clone $tool;
-                    $named->name = $server.self::SEPARATOR.$tool->name;
+                    $named->name = self::exposed($server, (string) $tool->name);
                     $tools[] = $named;
                 }
             } catch (Throwable $exception) {
@@ -228,7 +233,7 @@ final class SessionServer implements UpstreamHandler
                 continue;
             }
             $lines[] = '';
-            $lines[] = "{$server} tools: ".implode(', ', array_map(fn (stdClass $tool): string => $server.self::SEPARATOR.$tool->name, $tools['tools']));
+            $lines[] = "{$server} tools: ".implode(', ', array_map(fn (stdClass $tool): string => self::exposed($server, (string) $tool->name), $tools['tools']));
             if ($tools['instructions'] !== null && trim($tools['instructions']) !== '') {
                 $lines[] = "{$server} says: ".trim($tools['instructions']);
             }
@@ -292,7 +297,12 @@ final class SessionServer implements UpstreamHandler
             return self::failure(self::why($config, $exception));
         }
         if (! in_array($tool, $known, true)) {
-            return self::failure("{$server} has no tool {$tool}. Its tools: ".implode(', ', $known).'.');
+            // A shortened name: the mapping follows from the cached list.
+            $matching = array_values(array_filter($known, fn (string $name): bool => self::exposed($server, $name) === $server.self::SEPARATOR.$tool));
+            if ($matching === []) {
+                return self::failure("{$server} has no tool {$tool}. Its tools: ".implode(', ', $known).'.');
+            }
+            $tool = $matching[0];
         }
 
         $wasConnected = $this->upstreams->isConnected($server);
@@ -445,6 +455,22 @@ final class SessionServer implements UpstreamHandler
     private function toolsHint(): string
     {
         return $this->servers === [] ? 'Pick a profile with gateway_use first.' : 'Upstream tools are named <server>__<tool>; see tools/list or gateway_use.';
+    }
+
+    /**
+     * The name a session sees: `<server>__<tool>`, or, when Claude Code's full name would pass 128 characters, the
+     * start of it with a short hash of the real name (the same every time, so it needs no stored mapping).
+     */
+    public static function exposed(string $server, string $tool): string
+    {
+        $name = $server.self::SEPARATOR.$tool;
+        if (strlen(self::ENTRY_PREFIX.$name) <= self::MAX_NAME) {
+            return $name;
+        }
+        $hash = substr(hash('sha256', $server.'/'.$tool), 0, 6);
+        $keep = self::MAX_NAME - strlen(self::ENTRY_PREFIX) - strlen($server) - strlen(self::SEPARATOR) - 7;
+
+        return $server.self::SEPARATOR.substr($tool, 0, max(1, $keep)).'_'.$hash;
     }
 
     /**

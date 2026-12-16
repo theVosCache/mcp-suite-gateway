@@ -5,7 +5,24 @@ started per session, HTTP servers with a fixed token or OAuth, whose tokens the 
 mcp-suite workspace (`theVosCache/mcp-suite-workspace`): the design is in its `docs/plan/mcp_gateway.md`, the build
 plan in `docs/build_plan/mcp_gateway/`.
 
-Status: being built (phase 0 of the build plan).
+Status: 0.1.0 (2026-12-16): phases 0 to 6 of the build plan are built; the TUI (phase 7) comes next. Not yet in
+daily use: no servers are moved behind it yet.
+
+## Use
+
+```bash
+mcp-gateway setup                                   # settings, and the launchd agent on macOS
+mcp-gateway server:add notes --stdio=/usr/local/bin/notes --arg=mcp
+mcp-gateway server:add search --http=https://search.example/mcp --bearer=search
+mcp-gateway secret:set search                       # asked hidden
+mcp-gateway server:add crm --http=https://crm.example/mcp --oauth
+mcp-gateway login crm                               # in the browser; the gateway keeps the tokens fresh
+mcp-gateway profile:add work notes search crm
+```
+
+Then one entry in the client: `{"command": "mcp-gateway", "args": ["mcp"]}`. A session picks a profile with the
+`gateway_use` tool and gets that profile's tools as `<server>__<tool>`. `mcp-gateway status`, `session:list` and
+`log:tail` show what happens.
 
 ## Develop
 

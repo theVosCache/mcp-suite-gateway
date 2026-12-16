@@ -5,6 +5,8 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-16
+
 ### Added
 - The Laravel Zero app on the shared packages: the home folder (`~/.mcp-gateway`, `MCP_GATEWAY_HOME`), `setup` with
   the time zone, `build` with the build number, `self-update`.
@@ -50,3 +52,10 @@ versions follow [semantic versioning](https://semver.org/).
   401 gets one refresh and one retry; a refused refresh marks the login as needed (`login_needed`, `login.needed`)
   and is not tried again. `logout <server>`; `status`, `server:list` and `gateway_status` show logins that are
   needed. Every refresh is in `<home>/log/refresh.jsonl`, never a token.
+- Limits and release (phase 6): `--allow` and `tools: {only|except}` hold for listing and calling, also through
+  `gateway_call`; a tool name that would pass Claude Code's 128 characters is shortened with a short hash; the
+  release workflow builds and publishes the PHAR; `self-update` stops the running service after the swap, so launchd
+  starts the new version.
+
+[Unreleased]: https://github.com/theVosCache/mcp-suite-gateway/compare/0.1.0...HEAD
+[0.1.0]: https://github.com/theVosCache/mcp-suite-gateway/releases/tag/0.1.0

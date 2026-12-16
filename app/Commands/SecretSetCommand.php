@@ -6,7 +6,7 @@ namespace App\Commands;
 
 final class SecretSetCommand extends GatewayCommand
 {
-    protected $signature = 'secret:set {name : The secret, such as traceway (config.yaml names it secret:traceway)}
+    protected $signature = 'secret:set {name : The secret, such as search (config.yaml names it secret:search)}
         {--stdin : Read the value from stdin instead of asking}';
 
     protected $description = 'Set a secret in the token store (asked hidden; never shown again)';

@@ -17,7 +17,7 @@ function oauthStore(string $home): OAuthStore
 
 function loggedIn(string $home, int $expiresIn, string $refresh = 'refresh-1'): void
 {
-    oauthStore($home)->save('conneqt', [
+    oauthStore($home)->save('crm', [
         'issuer' => 'https://auth.example',
         'authorization_endpoint' => 'https://auth.example/authorize',
         'token_endpoint' => 'https://auth.example/token',
@@ -42,7 +42,7 @@ it('hands out the access token while it is fresh, without asking the token endpo
     loggedIn($this->home, 3600);
     Http::fake();
 
-    expect(tokens($this->home)->token('conneqt'))->toBe('access-1');
+    expect(tokens($this->home)->token('crm'))->toBe('access-1');
     Http::assertNothingSent();
 });
 
@@ -50,8 +50,8 @@ it('refreshes first when the token expires within a minute, and stores the rotat
     loggedIn($this->home, 30);
     Http::fake(['https://auth.example/token' => Http::response(['access_token' => 'access-2', 'refresh_token' => 'refresh-2', 'expires_in' => 3600, 'token_type' => 'Bearer'])]);
 
-    $token = tokens($this->home)->token('conneqt');
-    $stored = oauthStore($this->home)->get('conneqt');
+    $token = tokens($this->home)->token('crm');
+    $stored = oauthStore($this->home)->get('crm');
 
     expect($token)->toBe('access-2')
         ->and($stored['refresh_token'])->toBe('refresh-2')
@@ -66,9 +66,9 @@ it('keeps the old refresh token when the server does not rotate it', function ()
     loggedIn($this->home, 30);
     Http::fake(['*' => Http::response(['access_token' => 'access-2', 'expires_in' => 3600])]);
 
-    tokens($this->home)->token('conneqt');
+    tokens($this->home)->token('crm');
 
-    expect(oauthStore($this->home)->get('conneqt')['refresh_token'])->toBe('refresh-1');
+    expect(oauthStore($this->home)->get('crm')['refresh_token'])->toBe('refresh-1');
 });
 
 it('refreshes what expires within ten minutes when the timer runs, and logs it without a token', function (): void {
@@ -78,8 +78,8 @@ it('refreshes what expires within ten minutes when the timer runs, and logs it w
     $refreshed = tokens($this->home)->refreshDue();
     $log = (string) file_get_contents($this->home.'/log/refresh.jsonl');
 
-    expect($refreshed)->toBe(['conneqt'])
-        ->and($log)->toContain('"server":"conneqt"')->toContain('"ok":true')
+    expect($refreshed)->toBe(['crm'])
+        ->and($log)->toContain('"server":"crm"')->toContain('"ok":true')
         ->and($log)->not->toContain('access-2')->not->toContain('refresh-2')->not->toContain('refresh-1');
 });
 
@@ -96,10 +96,10 @@ it('marks the server as needing a login on invalid_grant, and never tries again 
     Http::fake(['*' => Http::response(['error' => 'invalid_grant'], 400)]);
     $tokens = tokens($this->home);
 
-    expect(fn () => $tokens->token('conneqt'))->toThrow(LoginNeeded::class, 'conneqt needs a new login')
-        ->and(fn () => $tokens->token('conneqt'))->toThrow(LoginNeeded::class)
+    expect(fn () => $tokens->token('crm'))->toThrow(LoginNeeded::class, 'crm needs a new login')
+        ->and(fn () => $tokens->token('crm'))->toThrow(LoginNeeded::class)
         ->and($tokens->refreshDue())->toBe([])
-        ->and(oauthStore($this->home)->get('conneqt')['needs_login'])->toBeTrue();
+        ->and(oauthStore($this->home)->get('crm')['needs_login'])->toBeTrue();
     Http::assertSentCount(1);
 });
 
@@ -107,7 +107,7 @@ it('refreshes once after a 401 with a token that looked valid', function (): voi
     loggedIn($this->home, 3600);
     Http::fake(['*' => Http::response(['access_token' => 'access-2', 'expires_in' => 3600])]);
 
-    expect(tokens($this->home)->failed('conneqt', 'access-1'))->toBe('access-2');
+    expect(tokens($this->home)->failed('crm', 'access-1'))->toBe('access-2');
     Http::assertSentCount(1);
 });
 
@@ -115,22 +115,22 @@ it('does not refresh after a 401 when the token was refreshed since', function (
     loggedIn($this->home, 3600);
     Http::fake();
 
-    expect(tokens($this->home)->failed('conneqt', 'access-0'))->toBe('access-1');
+    expect(tokens($this->home)->failed('crm', 'access-0'))->toBe('access-1');
     Http::assertNothingSent();
 });
 
 it('drops the tokens on logout, keeping the client registration', function (): void {
     loggedIn($this->home, 3600);
 
-    tokens($this->home)->logout('conneqt');
-    $stored = oauthStore($this->home)->get('conneqt');
+    tokens($this->home)->logout('crm');
+    $stored = oauthStore($this->home)->get('crm');
 
     expect($stored['access_token'])->toBeNull()
         ->and($stored['refresh_token'])->toBeNull()
         ->and($stored['client_id'])->toBe('client-1')
-        ->and(fn () => tokens($this->home)->token('conneqt'))->toThrow(LoginNeeded::class);
+        ->and(fn () => tokens($this->home)->token('crm'))->toThrow(LoginNeeded::class);
 });
 
 it('says a server was never logged in', function (): void {
-    expect(fn () => tokens($this->home)->token('conneqt'))->toThrow(LoginNeeded::class, 'conneqt needs a login');
+    expect(fn () => tokens($this->home)->token('crm'))->toThrow(LoginNeeded::class, 'crm needs a login');
 });

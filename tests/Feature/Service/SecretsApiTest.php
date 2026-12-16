@@ -8,7 +8,7 @@ use TheVosCache\McpSuite\Service\Server\ServiceError;
 beforeEach(function (): void {
     Gateway::serve($this->home);
     $cli = Gateway::client($this->home);
-    $cli->call('server.add', ['name' => 'tw', 'type' => 'http', 'url' => 'https://tw.example/mcp', 'auth' => ['bearer' => 'secret:traceway']]);
+    $cli->call('server.add', ['name' => 'tw', 'type' => 'http', 'url' => 'https://tw.example/mcp', 'auth' => ['bearer' => 'secret:search']]);
     $cli->call('server.add', ['name' => 'hd', 'type' => 'http', 'url' => 'https://hd.example/mcp', 'auth' => ['headers' => ['X-Api-Key' => 'secret:hd-key']]]);
     $cli->call('server.add', ['name' => 'st', 'type' => 'stdio', 'command' => '/bin/st', 'env' => ['TOKEN' => 'secret:st-token', 'PLAIN' => 'yes']]);
 });
@@ -16,18 +16,18 @@ beforeEach(function (): void {
 it('sets, lists and forgets secrets, and never answers with a value', function (): void {
     $cli = Gateway::client($this->home);
 
-    $set = $cli->call('secret.set', ['name' => 'traceway', 'value' => 'tw_live_abc123']);
+    $set = $cli->call('secret.set', ['name' => 'search', 'value' => 'tw_live_abc123']);
     $list = $cli->call('secret.list');
-    $forget = $cli->call('secret.forget', ['name' => 'traceway']);
+    $forget = $cli->call('secret.forget', ['name' => 'search']);
 
     expect(json_encode([$set, $list, $forget]))->not->toContain('tw_live')
-        ->and($list['secrets'][0])->toMatchArray(['name' => 'traceway', 'last4' => '…c123', 'readable' => true])
+        ->and($list['secrets'][0])->toMatchArray(['name' => 'search', 'last4' => '…c123', 'readable' => true])
         ->and($cli->call('secret.list')['secrets'])->toBe([]);
 });
 
 it('gives a worker the secrets of a server, and nobody else', function (): void {
     $cli = Gateway::client($this->home);
-    $cli->call('secret.set', ['name' => 'traceway', 'value' => 'tw_live_abc123']);
+    $cli->call('secret.set', ['name' => 'search', 'value' => 'tw_live_abc123']);
     $cli->call('secret.set', ['name' => 'hd-key', 'value' => 'hd_value']);
     $cli->call('secret.set', ['name' => 'st-token', 'value' => 'st_value']);
     $worker = Gateway::client($this->home, 'worker', ['session' => 's-1']);
@@ -43,16 +43,16 @@ it('gives a worker the secrets of a server, and nobody else', function (): void 
 it('says plainly which secret is missing', function (): void {
     $worker = Gateway::client($this->home, 'worker', ['session' => 's-1']);
 
-    expect(fn () => $worker->call('token.get', ['server' => 'tw']))->toThrow(ServiceError::class, 'The secret traceway is not set: run `mcp-gateway secret:set traceway`.');
+    expect(fn () => $worker->call('token.get', ['server' => 'tw']))->toThrow(ServiceError::class, 'The secret search is not set: run `mcp-gateway secret:set search`.');
 });
 
 it('sets a secret from the CLI with hidden input, or from stdin', function (): void {
-    $set = Gateway::cli($this->home, ['secret:set', 'traceway', '--stdin'], [], "tw_live_abc123\n");
+    $set = Gateway::cli($this->home, ['secret:set', 'search', '--stdin'], [], "tw_live_abc123\n");
     $list = Gateway::cli($this->home, ['secret:list']);
-    $forget = Gateway::cli($this->home, ['secret:forget', 'traceway']);
+    $forget = Gateway::cli($this->home, ['secret:forget', 'search']);
 
     expect($set->getExitCode())->toBe(0)
         ->and($set->getOutput().$set->getErrorOutput())->not->toContain('tw_live')
-        ->and($list->getOutput())->toContain('traceway')->toContain('…c123')->not->toContain('tw_live')
+        ->and($list->getOutput())->toContain('search')->toContain('…c123')->not->toContain('tw_live')
         ->and($forget->getExitCode())->toBe(0);
 });

@@ -141,11 +141,11 @@ it('refreshes before expiry on its own timer, without any call', function (): vo
     $cli->call('server.update', ['name' => 'cc', 'type' => 'http', 'url' => $this->oauth->url(), 'auth' => 'oauth']);
     logIn($this->home);
 
-    $refreshed = Gateway::waitFor(fn (): bool => $this->oauth->refreshes() >= 1, 6);
-    $log = (string) @file_get_contents($this->home.'/log/refresh.jsonl');
+    // The fake counts the request when it arrives; the gateway logs the refresh after the answer.
+    $logged = Gateway::waitFor(fn (): bool => str_contains((string) @file_get_contents($this->home.'/log/refresh.jsonl'), '"server":"cc","ok":true'), 6);
 
-    expect($refreshed)->toBeTrue()
-        ->and($log)->toContain('"server":"cc","ok":true');
+    expect($logged)->toBeTrue()
+        ->and($this->oauth->refreshes())->toBeGreaterThanOrEqual(1);
 });
 
 it('logs in from a session with gateway_login', function (): void {

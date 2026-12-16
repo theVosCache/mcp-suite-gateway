@@ -17,20 +17,20 @@ it('reads a stdio server', function (): void {
 });
 
 it('reads HTTP servers with OAuth, a bearer or headers from the token store', function (): void {
-    $oauth = ServerConfig::fromArray('conneqt', ['type' => 'http', 'url' => 'https://cc.example/mcp', 'auth' => 'oauth']);
-    $bearer = ServerConfig::fromArray('traceway', ['type' => 'http', 'url' => 'https://tw.example/mcp', 'auth' => ['bearer' => 'secret:traceway'], 'tools' => ['except' => ['write_thing']]]);
+    $oauth = ServerConfig::fromArray('crm', ['type' => 'http', 'url' => 'https://cc.example/mcp', 'auth' => 'oauth']);
+    $bearer = ServerConfig::fromArray('search', ['type' => 'http', 'url' => 'https://tw.example/mcp', 'auth' => ['bearer' => 'secret:search'], 'tools' => ['except' => ['write_thing']]]);
     $headers = ServerConfig::fromArray('other', ['type' => 'http', 'url' => 'https://o.example/mcp', 'auth' => ['headers' => ['X-Api-Key' => 'secret:other']]]);
 
     expect($oauth->authKind())->toBe('oauth')
         ->and($oauth->toArray())->toBe(['type' => 'http', 'url' => 'https://cc.example/mcp', 'auth' => 'oauth'])
         ->and($bearer->authKind())->toBe('bearer')
         ->and($bearer->toolsExcept)->toBe(['write_thing'])
-        ->and($bearer->toArray()['auth'])->toBe(['bearer' => 'secret:traceway'])
+        ->and($bearer->toArray()['auth'])->toBe(['bearer' => 'secret:search'])
         ->and($headers->authKind())->toBe('headers');
 });
 
 it('refuses a secret value: tokens and headers only name a secret in the token store', function (array $auth): void {
-    ServerConfig::fromArray('traceway', ['type' => 'http', 'url' => 'https://tw.example/mcp', 'auth' => $auth]);
+    ServerConfig::fromArray('search', ['type' => 'http', 'url' => 'https://tw.example/mcp', 'auth' => $auth]);
 })->with([
     'a bearer token' => [['bearer' => 'tw_live_abc123']],
     'a header value' => [['headers' => ['X-Api-Key' => 'abc123']]],

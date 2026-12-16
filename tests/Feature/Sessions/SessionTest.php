@@ -2,35 +2,9 @@
 
 declare(strict_types=1);
 
-use Symfony\Component\Process\Process;
+use App\Worker\SessionServer;
 use Tests\Support\GatewayProcesses as Gateway;
 use Tests\Support\McpSession;
-
-/**
- * The fake upstream as a stdio server, marked with the test's home so pgrep finds only this test's processes.
- */
-function fakeServer(string $home, string $name = 'fake'): array
-{
-    return ['name' => $name, 'type' => 'stdio', 'command' => PHP_BINARY, 'args' => [dirname(__DIR__, 2).'/Support/fake-upstream.php', "--marker={$home}/{$name}"]];
-}
-
-/** How many fake upstream processes of this test (and server) run. */
-function fakeProcesses(string $home, string $name = 'fake'): int
-{
-    $pgrep = new Process(['pgrep', '-f', "marker={$home}/{$name}"]);
-    $pgrep->run();
-
-    return count(array_filter(explode("\n", trim($pgrep->getOutput()))));
-}
-
-/** The fake upstream's own answer to tools/list. */
-function fakeToolsDirect(): array
-{
-    $process = new Process([PHP_BINARY, dirname(__DIR__, 2).'/Support/fake-upstream.php'], null, null, json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])."\n");
-    $process->run();
-
-    return json_decode(trim($process->getOutput()), true)['result']['tools'];
-}
 
 beforeEach(function (): void {
     Gateway::serve($this->home);
@@ -75,7 +49,7 @@ it('gives the profile tools after gateway_use, unchanged, and tells the client t
     $tools = $session->tools();
     $upstream = array_values(array_filter($tools, fn (array $tool): bool => str_starts_with($tool['name'], 'fake__')));
 
-    $expected = array_map(fn (array $tool): array => [...$tool, 'name' => 'fake__'.$tool['name']], fakeToolsDirect());
+    $expected = array_map(fn (array $tool): array => [...$tool, 'name' => SessionServer::exposed('fake', $tool['name'])], fakeToolsDirect());
 
     expect($use['isError'] ?? false)->toBeFalse()
         ->and($use['content'][0]['text'])->toContain('fake__echo')->toContain('Fake upstream for the gateway tests.')

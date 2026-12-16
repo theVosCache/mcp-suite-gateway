@@ -10,7 +10,7 @@ return RectorConfig::configure()
         __DIR__.'/app',
     ])
     // The PHP rules for the lowest version in composer.json's require.php (^8.3); Rector 2.9 deprecated the
-    // per-version level sets the epartment standard lists.
+    // per-version level sets the coding standard lists.
     ->withPhpSets()
     ->withSets([
         LaravelSetList::LARAVEL_CODE_QUALITY,

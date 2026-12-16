@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Commands;
 
 /**
- * server:add and server:update: one server from options. Secrets are named, never given: --bearer=traceway means
- * secret:traceway in the token store.
+ * server:add and server:update: one server from options. Secrets are named, never given: --bearer=search means
+ * secret:search in the token store.
  */
 class ServerAddCommand extends GatewayCommand
 {
@@ -17,7 +17,7 @@ class ServerAddCommand extends GatewayCommand
         {--http= : An HTTP server: its MCP url}
         {--oauth : The HTTP server logs in with OAuth}
         {--bearer= : The name of the secret that holds its bearer token}
-        {--header=* : Header=secret name, such as X-Api-Key=traceway}
+        {--header=* : Header=secret name, such as X-Api-Key=search}
         {--only=* : Show only this tool (repeat for more)}
         {--except=* : Hide this tool (repeat for more)}
         {--timeout= : Seconds a call may take (default: none for stdio)}';

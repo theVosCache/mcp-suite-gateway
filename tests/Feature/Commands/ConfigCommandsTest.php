@@ -18,20 +18,20 @@ it('adds a stdio server and lists it', function (): void {
 });
 
 it('adds HTTP servers with OAuth or a secret, and updates and removes them', function (): void {
-    $oauth = Gateway::cli($this->home, ['server:add', 'conneqt', '--http=https://cc.example/mcp', '--oauth']);
-    $bearer = Gateway::cli($this->home, ['server:add', 'traceway', '--http=https://tw.example/mcp', '--bearer=traceway', '--except=write_thing']);
-    $update = Gateway::cli($this->home, ['server:update', 'traceway', '--http=https://tw2.example/mcp', '--header=X-Api-Key=traceway']);
+    $oauth = Gateway::cli($this->home, ['server:add', 'crm', '--http=https://cc.example/mcp', '--oauth']);
+    $bearer = Gateway::cli($this->home, ['server:add', 'search', '--http=https://tw.example/mcp', '--bearer=search', '--except=write_thing']);
+    $update = Gateway::cli($this->home, ['server:update', 'search', '--http=https://tw2.example/mcp', '--header=X-Api-Key=search']);
     $list = json_decode(Gateway::cli($this->home, ['server:list', '--json'])->getOutput(), true);
-    $remove = Gateway::cli($this->home, ['server:remove', 'conneqt']);
+    $remove = Gateway::cli($this->home, ['server:remove', 'crm']);
 
     expect($oauth->getExitCode())->toBe(0)
         ->and($bearer->getExitCode())->toBe(0)
         ->and($update->getExitCode())->toBe(0)
-        ->and(array_column($list['servers'], 'auth', 'name'))->toBe(['conneqt' => 'oauth', 'traceway' => 'headers'])
+        ->and(array_column($list['servers'], 'auth', 'name'))->toBe(['crm' => 'oauth', 'search' => 'headers'])
         ->and($list['servers'][1]['url'])->toBe('https://tw2.example/mcp')
-        ->and($list['servers'][1]['secrets'])->toBe(['traceway'])
+        ->and($list['servers'][1]['secrets'])->toBe(['search'])
         ->and($remove->getExitCode())->toBe(0)
-        ->and(file_get_contents($this->home.'/config.yaml'))->toContain('secret:traceway')->not->toContain('conneqt');
+        ->and(file_get_contents($this->home.'/config.yaml'))->toContain('secret:search')->not->toContain('crm');
 });
 
 it('says plainly what is wrong, on stderr, with exit code 1', function (): void {

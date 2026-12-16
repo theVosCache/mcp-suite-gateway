@@ -91,13 +91,13 @@ it('manages profiles of existing servers', function () use ($aibus): void {
     $cli->call('server.add', $aibus);
 
     $added = $cli->call('profile.add', ['name' => 'personal', 'servers' => ['aibus']]);
-    $unknown = errorOf(fn () => $cli->call('profile.add', ['name' => 'ops', 'servers' => ['conneqt']]));
+    $unknown = errorOf(fn () => $cli->call('profile.add', ['name' => 'ops', 'servers' => ['crm']]));
     $twice = errorOf(fn () => $cli->call('profile.add', ['name' => 'personal', 'servers' => ['aibus']]));
     $list = $cli->call('profile.list');
     $removed = $cli->call('profile.remove', ['name' => 'personal']);
 
     expect($added['profiles'])->toBe([['name' => 'personal', 'servers' => ['aibus']]])
-        ->and($unknown['message'])->toContain('conneqt')
+        ->and($unknown['message'])->toContain('crm')
         ->and($twice['code'])->toBe('invalid')
         ->and($list['profiles'])->toBe([['name' => 'personal', 'servers' => ['aibus']]])
         ->and($removed['profiles'])->toBe([]);

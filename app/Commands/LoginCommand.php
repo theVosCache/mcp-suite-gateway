@@ -6,7 +6,7 @@ namespace App\Commands;
 
 final class LoginCommand extends GatewayCommand
 {
-    protected $signature = 'login {server : An OAuth server, such as conneqt} {--no-open : Only print the link}';
+    protected $signature = 'login {server : An OAuth server, such as crm} {--no-open : Only print the link}';
 
     protected $description = 'Log in to an OAuth server in the browser; the gateway keeps the tokens fresh';
 

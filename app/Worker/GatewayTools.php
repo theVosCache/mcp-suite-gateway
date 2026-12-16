@@ -57,7 +57,7 @@ final class GatewayTools
                 'description' => 'Start the OAuth login of a server of this session\'s profile and get the link the user opens in a browser. The login finishes there; then the server\'s tools work.',
                 'inputSchema' => [
                     'type' => 'object',
-                    'properties' => ['server' => ['type' => 'string', 'description' => 'The server, such as conneqt.']],
+                    'properties' => ['server' => ['type' => 'string', 'description' => 'The server, such as crm.']],
                     'required' => ['server'],
                 ],
                 'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'openWorldHint' => true],

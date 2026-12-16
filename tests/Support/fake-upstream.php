@@ -22,6 +22,8 @@ declare(strict_types=1);
  * Extra arguments (such as --marker=<home>) are ignored: tests use them to find the process with pgrep.
  */
 
+const FAKE_LONG_TOOL = 'a_tool_whose_name_is_very_long_on_purpose_so_that_the_full_name_in_claude_code_would_pass_one_hundred_and_twenty_eight';
+
 function fake_tools(): array
 {
     $object = ['type' => 'object', 'properties' => new stdClass];
@@ -40,6 +42,7 @@ function fake_tools(): array
         ['name' => 'later', 'description' => 'Sends tools/list_changed later.', 'inputSchema' => ['type' => 'object', 'properties' => ['seconds' => ['type' => 'number']]]],
         ['name' => 'progress', 'description' => 'Reports progress.', 'inputSchema' => $object],
         ['name' => 'sample', 'description' => 'Asks the client for a sampling request first.', 'inputSchema' => $object],
+        ['name' => FAKE_LONG_TOOL, 'description' => 'A tool with a 120-character name.', 'inputSchema' => $object],
         ...(($GLOBALS['fake_extra'] ?? false) ? [['name' => 'extra', 'description' => 'Appears after notify.', 'inputSchema' => $object]] : []),
     ];
 }
@@ -105,6 +108,9 @@ function fake_handle(array $msg, callable $send, ?callable $read = null): void
                     break;
                 case 'recall':
                     $send(fake_text($id, (string) ($GLOBALS['fake_memory'] ?? '')));
+                    break;
+                case FAKE_LONG_TOOL:
+                    $send(fake_text($id, 'long name works'));
                     break;
                 case 'pid':
                     $send(fake_text($id, (string) getmypid()));
