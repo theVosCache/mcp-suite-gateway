@@ -7916,16 +7916,16 @@
         },
         {
             "name": "thevoscache/mcp-suite-common",
-            "version": "0.1.1",
+            "version": "0.1.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/theVosCache/mcp-suite-package-common.git",
-                "reference": "84a1cf16870d84775223b2f620d62263a1a0fde7"
+                "reference": "24f1e32a7f2b732362ee33ff18b14be1e4b5f370"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/theVosCache/mcp-suite-package-common/zipball/84a1cf16870d84775223b2f620d62263a1a0fde7",
-                "reference": "84a1cf16870d84775223b2f620d62263a1a0fde7",
+                "url": "https://api.github.com/repos/theVosCache/mcp-suite-package-common/zipball/24f1e32a7f2b732362ee33ff18b14be1e4b5f370",
+                "reference": "24f1e32a7f2b732362ee33ff18b14be1e4b5f370",
                 "shasum": ""
             },
             "require": {
@@ -7963,10 +7963,10 @@
             ],
             "description": "The parts every mcp-suite tool shares: safe file writes, the home folder, versions and builds, self-update, local time and the setup flow.",
             "support": {
-                "source": "https://github.com/theVosCache/mcp-suite-package-common/tree/0.1.1",
+                "source": "https://github.com/theVosCache/mcp-suite-package-common/tree/0.1.2",
                 "issues": "https://github.com/theVosCache/mcp-suite-package-common/issues"
             },
-            "time": "2026-12-15T23:55:32+00:00"
+            "time": "2026-12-16T07:39:43+00:00"
         },
         {
             "name": "thevoscache/mcp-suite-service",
