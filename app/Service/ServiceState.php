@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace App\Service;
 
+use App\Cache\ToolCache;
 use App\Config\ConfigStore;
 use App\Config\GatewayConfig;
+use App\Support\CallLog;
 use App\Support\GatewayLog;
 use TheVosCache\McpSuite\Service\Server\Service;
 
 /**
- * What the service holds once for every client: the configuration (and, in later phases, the tool cache, the token
- * store and the sessions). Only the service reads and writes the files behind it.
+ * What the service holds once for every client: the configuration, the tool cache, the call log and the sessions
+ * (and, in later phases, the token store). Only the service reads and writes the files behind it.
  */
 final readonly class ServiceState
 {
@@ -19,6 +21,9 @@ final readonly class ServiceState
         public string $home,
         public ConfigStore $config,
         public GatewayLog $log,
+        public ToolCache $tools,
+        public CallLog $calls,
+        public Sessions $sessions,
     ) {}
 
     /**

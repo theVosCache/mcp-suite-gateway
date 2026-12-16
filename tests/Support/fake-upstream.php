@@ -10,6 +10,12 @@ declare(strict_types=1);
  *   notify       sends notifications/tools/list_changed and notifications/message before its answer
  *   elicit       sends an elicitation/create request to the client before its answer (and waits for a reply on stdio)
  *   die          exits the process without answering (stdio)
+ *   remember     keeps `value` in this process
+ *   recall       returns what this process remembered
+ *   pid          returns this process's pid
+ *   args         returns its arguments exactly as they came (empty objects stay {})
+ *   nested       returns structuredContent with an empty object in it
+ * Extra arguments (such as --marker=<home>) are ignored: tests use them to find the process with pgrep.
  */
 
 function fake_tools(): array
@@ -22,6 +28,11 @@ function fake_tools(): array
         ['name' => 'notify', 'description' => 'Sends notifications first.', 'inputSchema' => $object],
         ['name' => 'elicit', 'description' => 'Asks the client a question first.', 'inputSchema' => $object],
         ['name' => 'die', 'description' => 'Exits.', 'inputSchema' => $object],
+        ['name' => 'remember', 'description' => 'Keeps a value in this process.', 'inputSchema' => ['type' => 'object', 'properties' => ['value' => ['type' => 'string']]]],
+        ['name' => 'recall', 'description' => 'Returns the kept value.', 'inputSchema' => $object, 'annotations' => ['readOnlyHint' => true]],
+        ['name' => 'pid', 'description' => 'Returns the process id.', 'inputSchema' => $object, 'annotations' => ['readOnlyHint' => true]],
+        ['name' => 'args', 'description' => 'Returns its arguments as they came.', 'inputSchema' => ['type' => 'object', 'properties' => ['filter' => ['type' => 'object', 'properties' => new stdClass]]], '_meta' => new stdClass],
+        ['name' => 'nested', 'description' => 'Returns an empty object inside structuredContent.', 'inputSchema' => $object, 'outputSchema' => ['type' => 'object', 'properties' => ['empty' => ['type' => 'object']]]],
     ];
 }
 
@@ -79,6 +90,23 @@ function fake_handle(array $msg, callable $send, ?callable $read = null): void
                     break;
                 case 'die':
                     exit(3);
+                case 'remember':
+                    $GLOBALS['fake_memory'] = (string) ($args['value'] ?? '');
+                    $send(fake_text($id, 'remembered'));
+                    break;
+                case 'recall':
+                    $send(fake_text($id, (string) ($GLOBALS['fake_memory'] ?? '')));
+                    break;
+                case 'pid':
+                    $send(fake_text($id, (string) getmypid()));
+                    break;
+                case 'args':
+                    $raw = json_decode($GLOBALS['fake_raw'] ?? '{}', false);
+                    $send(fake_text($id, json_encode($raw->params->arguments ?? new stdClass, JSON_UNESCAPED_SLASHES)));
+                    break;
+                case 'nested':
+                    $send(fake_text($id, 'nested', ['structuredContent' => ['empty' => new stdClass, 'list' => []], '_meta' => new stdClass]));
+                    break;
                 default:
                     $send(['jsonrpc' => '2.0', 'id' => $id, 'error' => ['code' => -32602, 'message' => 'Unknown tool']]);
             }
@@ -95,8 +123,12 @@ if (PHP_SAPI === 'cli') {
     };
     $read = function (): ?array {
         $line = fgets(STDIN);
+        if ($line === false) {
+            return null;
+        }
+        $GLOBALS['fake_raw'] = trim($line);
 
-        return $line === false ? null : json_decode(trim($line), true);
+        return json_decode(trim($line), true);
     };
     while (($msg = $read()) !== null) {
         if (is_array($msg)) {

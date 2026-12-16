@@ -19,6 +19,14 @@ final readonly class ConfigMethods implements Handler
 {
     public function __construct(private ServiceState $state) {}
 
+    /**
+     * @return array<string, mixed>
+     */
+    public static function serverWithCache(ServerConfig $server, ServiceState $state): array
+    {
+        return [...self::server($server), 'tools' => $state->tools->count($server->name)];
+    }
+
     public function methods(): array
     {
         return [
@@ -33,7 +41,7 @@ final readonly class ConfigMethods implements Handler
 
         try {
             return match ($call->method) {
-                'server.list' => ['servers' => self::servers($config)],
+                'server.list' => ['servers' => array_values(array_map(fn (ServerConfig $server): array => self::serverWithCache($server, $this->state), $config->servers))],
                 'server.add' => $this->addServer($call, $config, false),
                 'server.update' => $this->addServer($call, $config, true),
                 'server.remove' => $this->removeServer($call, $config),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App;
 
+use Phar;
 use TheVosCache\McpSuite\Common\Tool;
 
 /**
@@ -20,5 +21,18 @@ final class Gateway
             repository: 'theVosCache/mcp-suite-gateway',
             asset: 'mcp-gateway',
         );
+    }
+
+    /**
+     * How to run this gateway again (for the service, launchd and the workers): the PHAR, or php with the checkout's
+     * entry script. Arguments follow.
+     *
+     * @return list<string>
+     */
+    public static function command(): array
+    {
+        $phar = Phar::running(false);
+
+        return $phar !== '' ? [$phar] : [PHP_BINARY, base_path('mcp-gateway')];
     }
 }

@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Cache\ToolCache;
 use App\Config\ConfigStore;
 use App\Gateway;
 use App\Service\GatewayService;
 use App\Service\ServiceState;
+use App\Service\Sessions;
 use App\Setup\GatewaySetup;
+use App\Support\CallLog;
 use App\Support\GatewayLog;
 use Illuminate\Support\ServiceProvider;
 use TheVosCache\McpSuite\Common\Home\HomeFolder;
@@ -26,7 +29,14 @@ final class AppServiceProvider extends ServiceProvider
         $this->app->singleton(ServiceState::class, function (): ServiceState {
             $home = $this->app->make(HomeFolder::class);
 
-            return new ServiceState($home->path, new ConfigStore($home->in('config.yaml')), new GatewayLog($home->in('log', 'gateway.log')));
+            return new ServiceState(
+                $home->path,
+                new ConfigStore($home->in('config.yaml')),
+                new GatewayLog($home->in('log', 'gateway.log')),
+                new ToolCache($home->in('cache', 'tools')),
+                new CallLog($home->in('log', 'calls.jsonl')),
+                new Sessions(Gateway::command(), $home->path),
+            );
         });
         $this->app->singleton(ServiceDefinition::class, fn (): GatewayService => new GatewayService(
             $this->app->make(ServiceState::class),

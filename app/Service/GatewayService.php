@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Config\ServerConfig;
-use Phar;
+use App\Gateway;
 use TheVosCache\McpSuite\Common\Support\AtomicFile;
 use TheVosCache\McpSuite\Service\Server\Service;
 use TheVosCache\McpSuite\Service\Server\ServiceDefinition;
@@ -46,14 +46,19 @@ final class GatewayService extends ServiceDefinition
             'cli' => ['*'],
             'tui' => ['*'],
             'web' => ['*'],
-            'worker' => ['server.list', 'profile.list'],
-            'session' => [],
+            'worker' => ['server.list', 'profile.list', 'config.get', 'cache.tools', 'cache.store', 'refresh.failed', 'worker.session', 'call.log'],
+            'session' => ['session.open'],
         ];
     }
 
     public function handlers(): array
     {
-        return [new ConfigMethods($this->state)];
+        return [
+            new ConfigMethods($this->state),
+            new SessionMethods($this->state),
+            new CacheMethods($this->state),
+            new LogMethods($this->state),
+        ];
     }
 
     public function errorCodes(): array
@@ -72,7 +77,7 @@ final class GatewayService extends ServiceDefinition
                 fn (ServerConfig $server): array => ['name' => $server->name, 'type' => $server->type, 'auth' => $server->authKind()],
                 $config->servers,
             )),
-            'sessions' => 0,
+            'sessions' => count($this->state->sessions->all()),
             'logins_needed' => [],
         ];
     }
@@ -88,18 +93,19 @@ final class GatewayService extends ServiceDefinition
 
         // A hand edit of config.yaml reaches subscribers within a second.
         $service->timers()->every(1.0, fn () => $this->state->pickUpHandEdit($service));
+        // A session whose worker ended is dropped within a quarter second.
+        $service->timers()->every(0.25, fn () => $this->state->sessions->reap($service));
     }
 
     public function stopping(Service $service): void
     {
+        $this->state->sessions->stopAll();
         $this->state->log->write('service stopped.');
     }
 
     public function serveCommand(): array
     {
-        $phar = Phar::running(false);
-
-        return $phar !== '' ? [$phar, 'serve'] : [PHP_BINARY, base_path('mcp-gateway'), 'serve'];
+        return [...Gateway::command(), 'serve'];
     }
 
     public function serviceEnvironment(): array

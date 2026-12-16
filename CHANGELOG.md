@@ -17,3 +17,13 @@ versions follow [semantic versioning](https://semver.org/).
   it does not run.
 - `setup` installs the launchd agent on macOS; `serve` and `stop` run before setup.
 - `<home>/log/gateway.log`.
+- Sessions (phase 2): `mcp-gateway mcp [--allow=…]` is the one MCP entry; the service starts a worker process per
+  session (the session's socket as fd 3). The worker answers `initialize`, lists the gateway tools
+  (`gateway_profiles`, `gateway_use`, `gateway_status`, `gateway_call`, always loaded) and the picked profile's tools
+  as `<server>__<tool>`, and routes calls to stdio upstreams it starts on their first call, one per session.
+- The tool cache `<home>/cache/tools/<server>.json`, kept as the upstream's JSON text, so empty objects stay `{}`
+  (Claude Code drops a whole tool list when a schema's `properties` turns into `[]`).
+- Service API: `session.open`, `session.list`, `session.close`, `worker.session`, `config.get`, `cache.tools`,
+  `cache.store`, `refresh.failed`, `tools.refresh`, `call.log`, `log.tail`; events `session.*`, `upstream.*`,
+  `tools.changed`, `call`. The call log `<home>/log/calls.jsonl` holds no arguments or results.
+- CLI: `session:list`, `session:close`, `log:tail`, `tools <server> [--refresh]`.
