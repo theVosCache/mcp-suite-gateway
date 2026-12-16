@@ -10,6 +10,20 @@ final class StatusCommand extends GatewayCommand
 
     protected $description = 'Show the service: version, servers, sessions and logins that need you';
 
+    /**
+     * A warning when the service runs another release than this command (after self-update, before a restart).
+     * Build numbers (after +) do not count.
+     */
+    public static function versionNote(string $mine, string $service): ?string
+    {
+        $release = fn (string $version): string => explode('+', $version, 2)[0];
+        if ($release($mine) === $release($service)) {
+            return null;
+        }
+
+        return "The service still runs {$release($service)} (this is {$release($mine)}): `mcp-gateway stop` and the next command, or launchd, starts the new one.";
+    }
+
     public function handle(): int
     {
         $status = $this->callService('status');
@@ -23,6 +37,10 @@ final class StatusCommand extends GatewayCommand
         }
 
         $this->line("mcp-gateway {$status['version']}, service pid {$status['pid']} since {$status['started_at']}");
+        $note = self::versionNote((string) config('app.version'), (string) $status['version']);
+        if ($note !== null) {
+            $this->warn($note);
+        }
         $this->line("Home: {$status['home']}");
         $this->line('Servers: '.count($status['servers']).($status['servers'] === [] ? '' : ' ('.implode(', ', array_column($status['servers'], 'name')).')'));
         $this->line("Sessions: {$status['sessions']}");

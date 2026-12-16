@@ -5,6 +5,12 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-16
+
+### Added
+- `status` warns when the running service is another release than the command (after `self-update`, before the
+  service restarted).
+
 ## [0.1.0] - 2026-12-16
 
 ### Added
@@ -57,5 +63,6 @@ versions follow [semantic versioning](https://semver.org/).
   release workflow builds and publishes the PHAR; `self-update` stops the running service after the swap, so launchd
   starts the new version.
 
-[Unreleased]: https://github.com/theVosCache/mcp-suite-gateway/compare/0.1.0...HEAD
+[Unreleased]: https://github.com/theVosCache/mcp-suite-gateway/compare/0.1.1...HEAD
+[0.1.1]: https://github.com/theVosCache/mcp-suite-gateway/compare/0.1.0...0.1.1
 [0.1.0]: https://github.com/theVosCache/mcp-suite-gateway/releases/tag/0.1.0
