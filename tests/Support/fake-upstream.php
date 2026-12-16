@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 /*
- * The fake upstream MCP server of the tests (grown from the spike), over stdio (`php fake.php`) or HTTP (`php -S 127.0.0.1:8765 fake.php`, bearer
- * token in FAKE_TOKEN). Tools:
+ * The fake upstream MCP server of the tests (grown from the spike), over stdio (`php fake.php`) or HTTP (`php -S 127.0.0.1:8765 fake.php`, the
+ * token in FAKE_TOKEN, as a bearer or an X-Api-Key header; `?sse=1` answers as an SSE stream). Tools:
  *   echo         returns its text
  *   slow         sleeps `seconds`, then answers
  *   notify       sends notifications/tools/list_changed and notifications/message before its answer
@@ -183,7 +183,7 @@ if (PHP_SAPI === 'cli') {
 // HTTP (php -S): one POST is one message. Answers as JSON, or as an SSE stream when the request asks for
 // ?sse=1, so notifications and server requests can go out before the answer.
 $token = getenv('FAKE_TOKEN') ?: 'spike-token';
-if (($_SERVER['HTTP_AUTHORIZATION'] ?? '') !== "Bearer {$token}") {
+if (($_SERVER['HTTP_AUTHORIZATION'] ?? '') !== "Bearer {$token}" && ($_SERVER['HTTP_X_API_KEY'] ?? '') !== $token) {
     http_response_code(401);
     header('WWW-Authenticate: Bearer realm="fake"');
     exit;

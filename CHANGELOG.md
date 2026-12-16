@@ -34,3 +34,11 @@ versions follow [semantic versioning](https://semver.org/).
   the session's client when it declared the capability, and refused clearly otherwise.
 - A restarted upstream (crash, timeout) is noticed: the call that died says so, the next result starts with a note
   that the server lost its state, and the service sends `upstream.restarted`. A timeout ends only that call.
+- The token store (phase 4): `<home>/secrets.json`, every value encrypted with libsodium XChaCha20-Poly1305 (the name
+  as additional data), with the key in `<home>/secret.key` (0600), made by the first secret and never over secrets
+  that need another key. Service API `secret.set`, `secret.forget`, `secret.list` (names, set time, last four
+  characters) and `token.get` (workers only); CLI `secret:set` (hidden input or `--stdin`), `secret:forget`,
+  `secret:list`. The client kinds have explicit method lists now.
+- HTTP upstreams with a bearer token or headers from the store, asked for on every request (a changed secret is used
+  at once); 60 s timeout by default; stdio `env:` values may be `secret:<name>`. A refused token or a missing secret
+  is said plainly. A request a server sends inside an SSE answer (elicitation, sampling) is forwarded too.

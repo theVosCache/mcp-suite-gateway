@@ -6,6 +6,7 @@ use App\Config\ServerConfig;
 use App\Upstream\UpstreamFactory;
 use Laravel\Mcp\Client;
 use Laravel\Mcp\Client\Protocol;
+use Laravel\Mcp\Client\Transport\HttpTransport;
 use Laravel\Mcp\Client\Transport\StdioTransport;
 
 /*
@@ -30,7 +31,16 @@ it('finds the protected members of the client and the stdio transport it reads',
         ->and((new ReflectionProperty(Protocol::class, 'clientInfo'))->isProtected())->toBeTrue()
         ->and((new ReflectionProperty(StdioTransport::class, 'process'))->isProtected())->toBeTrue()
         ->and((new ReflectionProperty(StdioTransport::class, 'buffer'))->isProtected())->toBeTrue()
-        ->and((new ReflectionMethod(StdioTransport::class, 'popLine'))->isProtected())->toBeTrue();
+        ->and((new ReflectionMethod(StdioTransport::class, 'popLine'))->isProtected())->toBeTrue()
+        ->and((new ReflectionProperty(HttpTransport::class, 'token'))->isProtected())->toBeTrue()
+        ->and((new ReflectionMethod(HttpTransport::class, 'headers'))->isProtected())->toBeTrue()
+        ->and(array_map(fn (ReflectionParameter $p): string => $p->getName(), (new ReflectionMethod(HttpTransport::class, 'queueSseEvent'))->getParameters()))->toBe(['data']);
+});
+
+it('gives HTTP servers 60 seconds by default', function (): void {
+    $client = (new UpstreamFactory('test'))->make(ServerConfig::fromArray('h', ['type' => 'http', 'url' => 'https://h.example/mcp']));
+
+    expect($client->transport()->recipe()['timeoutSeconds'])->toBe(60.0);
 });
 
 it('gives stdio servers no timeout by default, and the configured one otherwise', function (): void {

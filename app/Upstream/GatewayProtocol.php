@@ -29,6 +29,14 @@ final class GatewayProtocol extends Protocol
         private readonly UpstreamHandler $handler,
     ) {
         parent::__construct($transport, $clientInfo);
+        if ($transport->inner instanceof GatewayHttpTransport) {
+            $transport->inner->onServerRequest(function (string $line): void {
+                $frame = json_decode($line);
+                if ($frame instanceof stdClass) {
+                    $this->frame($frame);
+                }
+            });
+        }
     }
 
     /**

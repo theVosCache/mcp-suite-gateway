@@ -1,0 +1,118 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service;
+
+use App\Config\ServerConfig;
+use App\Secrets\SecretProblem;
+use TheVosCache\McpSuite\Service\Server\Call;
+use TheVosCache\McpSuite\Service\Server\Handler;
+use TheVosCache\McpSuite\Service\Server\ServiceError;
+
+/**
+ * secret.set, secret.forget, secret.list (the user; a value is never answered) and token.get (a worker gets the
+ * secrets one server uses, for its next upstream request).
+ */
+final readonly class SecretMethods implements Handler
+{
+    public function __construct(private ServiceState $state) {}
+
+    public function methods(): array
+    {
+        return ['secret.set', 'secret.forget', 'secret.list', 'token.get'];
+    }
+
+    public function handle(Call $call): array
+    {
+        try {
+            return match ($call->method) {
+                'secret.set' => $this->set($call),
+                'secret.forget' => $this->forget($call),
+                'secret.list' => ['secrets' => $this->state->secrets->list()],
+                'token.get' => $this->token($call),
+                default => throw ServiceError::notFound("No method {$call->method}."),
+            };
+        } catch (SecretProblem $problem) {
+            throw ServiceError::invalid($problem->getMessage());
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function set(Call $call): array
+    {
+        $name = $call->string('name');
+        $value = $call->params['value'] ?? null;
+        if (! is_string($value) || $value === '') {
+            throw ServiceError::invalid('secret.set needs a value.');
+        }
+        $this->state->secrets->set($name, $value);
+        $this->state->log->write("The secret {$name} was set by {$this->by($call)}.");
+
+        return ['name' => $name, 'set' => true];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function forget(Call $call): array
+    {
+        $name = $call->string('name');
+        if (! $this->state->secrets->forget($name)) {
+            throw ServiceError::notFound("There is no secret named {$name}.");
+        }
+        $this->state->log->write("The secret {$name} was forgotten by {$this->by($call)}.");
+
+        return ['name' => $name, 'forgotten' => true];
+    }
+
+    /**
+     * The secrets one server uses: its bearer token, its header values and its stdio env values.
+     *
+     * @return array<string, mixed>
+     */
+    private function token(Call $call): array
+    {
+        $name = $call->string('server');
+        $server = $this->state->config($call->service)->servers[$name] ?? null;
+        if (! $server instanceof ServerConfig) {
+            throw ServiceError::notFound("There is no server named {$name}.");
+        }
+
+        $auth = is_array($server->auth) ? $server->auth : [];
+        $token = isset($auth['bearer']) && is_string($auth['bearer']) ? $this->resolve($auth['bearer']) : null;
+        $headers = [];
+        foreach (is_array($auth['headers'] ?? null) ? $auth['headers'] : [] as $header => $reference) {
+            $headers[(string) $header] = $this->resolve((string) $reference);
+        }
+        $env = [];
+        foreach ($server->env as $key => $reference) {
+            if (str_starts_with($reference, 'secret:')) {
+                $env[$key] = $this->resolve($reference);
+            }
+        }
+
+        return ['token' => $token, 'headers' => $headers, 'env' => $env, 'expires_at' => null];
+    }
+
+    private function resolve(string $reference): string
+    {
+        $name = substr($reference, strlen('secret:'));
+        $value = $this->state->secrets->get($name);
+        if ($value !== null) {
+            return $value;
+        }
+        if ($this->state->secrets->has($name)) {
+            throw ServiceError::invalid("The secret {$name} cannot be read (secret.key is not the key it was made with): set it again with `mcp-gateway secret:set {$name}`.");
+        }
+
+        throw ServiceError::notFound("The secret {$name} is not set: run `mcp-gateway secret:set {$name}`.");
+    }
+
+    private function by(Call $call): string
+    {
+        return $call->connection->name ?? (string) $call->connection->kind;
+    }
+}

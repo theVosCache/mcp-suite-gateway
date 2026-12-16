@@ -122,7 +122,15 @@ final class Upstreams
             return $this->clients[$name];
         }
         $server = $this->server($name) ?? throw new RuntimeException("There is no server named {$name}.");
-        $client = $this->factory->make($server, $this->handler);
+        $client = $this->factory->make($server, $this->handler, function (string $server): array {
+            $answer = $this->link->call('token.get', ['server' => $server]);
+
+            return [
+                'token' => is_string($answer['token'] ?? null) ? $answer['token'] : null,
+                'headers' => array_map(strval(...), is_array($answer['headers'] ?? null) ? $answer['headers'] : []),
+                'env' => array_map(strval(...), is_array($answer['env'] ?? null) ? $answer['env'] : []),
+            ];
+        });
         $client->connect();
 
         return $this->clients[$name] = $client;

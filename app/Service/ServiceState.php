@@ -7,6 +7,7 @@ namespace App\Service;
 use App\Cache\ToolCache;
 use App\Config\ConfigStore;
 use App\Config\GatewayConfig;
+use App\Secrets\SecretStore;
 use App\Support\CallLog;
 use App\Support\GatewayLog;
 use TheVosCache\McpSuite\Service\Server\Service;
@@ -24,6 +25,7 @@ final readonly class ServiceState
         public ToolCache $tools,
         public CallLog $calls,
         public Sessions $sessions,
+        public SecretStore $secrets,
     ) {}
 
     /**

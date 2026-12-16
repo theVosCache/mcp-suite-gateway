@@ -7,6 +7,7 @@ namespace App\Providers;
 use App\Cache\ToolCache;
 use App\Config\ConfigStore;
 use App\Gateway;
+use App\Secrets\SecretStore;
 use App\Service\GatewayService;
 use App\Service\ServiceState;
 use App\Service\Sessions;
@@ -36,6 +37,7 @@ final class AppServiceProvider extends ServiceProvider
                 new ToolCache($home->in('cache', 'tools')),
                 new CallLog($home->in('log', 'calls.jsonl')),
                 new Sessions(Gateway::command(), $home->path),
+                new SecretStore($home->in('secrets.json'), $home->in('secret.key')),
             );
         });
         $this->app->singleton(ServiceDefinition::class, fn (): GatewayService => new GatewayService(

@@ -7,9 +7,11 @@ namespace App\Worker;
 use App\Config\ServerConfig;
 use App\Upstream\UpstreamHandler;
 use Closure;
+use Laravel\Mcp\Client\Exceptions\AuthorizationRequiredException;
 use Laravel\Mcp\Client\Exceptions\TimeoutException;
 use Laravel\Mcp\Exceptions\JsonRpcException;
 use stdClass;
+use TheVosCache\McpSuite\Service\Server\ServiceError;
 use Throwable;
 
 /**
@@ -219,7 +221,8 @@ final class SessionServer implements UpstreamHandler
             try {
                 $tools = $this->upstreams->tools($server);
             } catch (Throwable $exception) {
-                $lines[] = "{$server}: its tools are not known yet ({$exception->getMessage()}).";
+                $config = $this->upstreams->server($server);
+                $lines[] = "{$server}: its tools are not known yet. ".($config instanceof ServerConfig ? self::why($config, $exception) : $exception->getMessage());
 
                 continue;
             }
@@ -285,7 +288,7 @@ final class SessionServer implements UpstreamHandler
         try {
             $known = array_map(fn (stdClass $tool): string => (string) $tool->name, $this->upstreams->tools($server)['tools']);
         } catch (Throwable $exception) {
-            return self::failure("{$server} could not be reached: {$exception->getMessage()}");
+            return self::failure(self::why($config, $exception));
         }
         if (! in_array($tool, $known, true)) {
             return self::failure("{$server} has no tool {$tool}. Its tools: ".implode(', ', $known).'.');
@@ -318,7 +321,7 @@ final class SessionServer implements UpstreamHandler
         } catch (Throwable $exception) {
             $this->upstreams->restarted($server);
 
-            return self::failure("{$server} stopped during the call ({$exception->getMessage()}). It starts again on the next call, without what it kept in memory.");
+            return self::failure(self::why($config, $exception));
         } finally {
             $this->link->tell('call.log', ['server' => $server, 'tool' => $tool, 'ok' => $ok, 'duration_ms' => (int) round((microtime(true) - $started) * 1000)]);
             if ($wasConnected !== $this->upstreams->isConnected($server)) {
@@ -397,6 +400,29 @@ final class SessionServer implements UpstreamHandler
     private function toolsHint(): string
     {
         return $this->servers === [] ? 'Pick a profile with gateway_use first.' : 'Upstream tools are named <server>__<tool>; see tools/list or gateway_use.';
+    }
+
+    /**
+     * Why an upstream failed, in a sentence the AI and the user can act on.
+     */
+    private static function why(ServerConfig $server, Throwable $exception): string
+    {
+        $name = $server->name;
+        if ($exception instanceof ServiceError) {
+            return $exception->getMessage();
+        }
+        if ($exception instanceof AuthorizationRequiredException) {
+            $secrets = $server->secretNames();
+
+            return $server->authKind() === 'oauth'
+                ? "{$name} needs a login: run `mcp-gateway login {$name}`."
+                : "{$name} refused the token: set it again with `mcp-gateway secret:set ".($secrets[0] ?? $name).'`.';
+        }
+        if ($server->type === 'http') {
+            return "{$name} could not be reached: {$exception->getMessage()}";
+        }
+
+        return "{$name} stopped during the call ({$exception->getMessage()}). It starts again on the next call, without what it kept in memory.";
     }
 
     /**

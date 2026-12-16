@@ -40,13 +40,28 @@ final class GatewayService extends ServiceDefinition
         return $this->version;
     }
 
+    /** What the user's clients (CLI, TUI) may call; a web app the same, without setting or forgetting secrets. */
+    public const array MANAGEMENT = [
+        'service.stop',
+        'server.list', 'server.add', 'server.update', 'server.remove',
+        'profile.list', 'profile.add', 'profile.update', 'profile.remove',
+        'session.list', 'session.close', 'tools.refresh', 'log.tail',
+        'secret.set', 'secret.forget', 'secret.list',
+    ];
+
+    /** What a worker may call: config and cache, its session's reports, and the secrets of its servers. */
+    public const array WORKER = [
+        'server.list', 'profile.list', 'config.get', 'cache.tools', 'cache.store', 'refresh.failed',
+        'worker.session', 'call.log', 'upstream.log', 'upstream.restarted', 'token.get',
+    ];
+
     public function clientKinds(): array
     {
         return [
-            'cli' => ['*'],
-            'tui' => ['*'],
-            'web' => ['*'],
-            'worker' => ['server.list', 'profile.list', 'config.get', 'cache.tools', 'cache.store', 'refresh.failed', 'worker.session', 'call.log', 'upstream.log', 'upstream.restarted'],
+            'cli' => self::MANAGEMENT,
+            'tui' => self::MANAGEMENT,
+            'web' => array_values(array_diff(self::MANAGEMENT, ['secret.set', 'secret.forget'])),
+            'worker' => self::WORKER,
             'session' => ['session.open'],
         ];
     }
@@ -58,6 +73,7 @@ final class GatewayService extends ServiceDefinition
             new SessionMethods($this->state),
             new CacheMethods($this->state),
             new LogMethods($this->state),
+            new SecretMethods($this->state),
         ];
     }
 
@@ -100,6 +116,7 @@ final class GatewayService extends ServiceDefinition
     public function stopping(Service $service): void
     {
         $this->state->sessions->stopAll();
+        $this->state->secrets->wipe();
         $this->state->log->write('service stopped.');
     }
 
