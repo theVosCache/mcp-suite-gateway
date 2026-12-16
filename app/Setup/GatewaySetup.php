@@ -10,7 +10,7 @@ use TheVosCache\McpSuite\Common\Setup\Setting;
 use TheVosCache\McpSuite\Common\Setup\SetupDefinition;
 
 /**
- * What `mcp-gateway setup` asks and does. The settings grow per phase.
+ * What `mcp-gateway setup` asks and does: the time zone, then the launchd agent. The settings grow per phase.
  */
 final class GatewaySetup implements SetupDefinition
 {
@@ -29,13 +29,25 @@ final class GatewaySetup implements SetupDefinition
         ];
     }
 
+    /**
+     * On macOS: install the launchd agent that keeps the service running (it refreshes OAuth tokens on a timer).
+     */
     public function afterSetup(Command $command): bool
     {
-        return true;
+        if (PHP_OS_FAMILY !== 'Darwin') {
+            $command->warn('No launchd here: start the service with `mcp-gateway serve`; a client starts it when it is not running.');
+
+            return true;
+        }
+
+        return $command->call('service:install') === Command::SUCCESS;
     }
 
+    /**
+     * The service needs no settings, and launchd starts it while setup is still running (before the flag is written).
+     */
     public function allowedBeforeSetup(): array
     {
-        return [];
+        return ['serve', 'stop'];
     }
 }

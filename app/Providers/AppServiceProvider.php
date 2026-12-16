@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Config\ConfigStore;
 use App\Gateway;
+use App\Service\GatewayService;
+use App\Service\ServiceState;
 use App\Setup\GatewaySetup;
+use App\Support\GatewayLog;
 use Illuminate\Support\ServiceProvider;
+use TheVosCache\McpSuite\Common\Home\HomeFolder;
 use TheVosCache\McpSuite\Common\Setup\SetupDefinition;
 use TheVosCache\McpSuite\Common\Tool;
+use TheVosCache\McpSuite\Service\Server\ServiceDefinition;
 
 final class AppServiceProvider extends ServiceProvider
 {
@@ -16,5 +22,15 @@ final class AppServiceProvider extends ServiceProvider
     {
         $this->app->instance(Tool::class, Gateway::tool());
         $this->app->bind(SetupDefinition::class, GatewaySetup::class);
+
+        $this->app->singleton(ServiceState::class, function (): ServiceState {
+            $home = $this->app->make(HomeFolder::class);
+
+            return new ServiceState($home->path, new ConfigStore($home->in('config.yaml')), new GatewayLog($home->in('log', 'gateway.log')));
+        });
+        $this->app->singleton(ServiceDefinition::class, fn (): GatewayService => new GatewayService(
+            $this->app->make(ServiceState::class),
+            (string) config('app.version'),
+        ));
     }
 }

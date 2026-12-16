@@ -46,3 +46,12 @@ it('allows setup, list and build before setup', function (): void {
         ->and($list->getOutput())->toContain('build')
         ->and($list->getOutput())->toContain('self-update');
 });
+
+it('runs the service before setup, as launchd starts it while setup is still running', function (): void {
+    $stop = gateway(['stop'], $this->home, ['MCP_GATEWAY_SETUP_EXECUTED' => 'false']);
+    $status = gateway(['status'], $this->home, ['MCP_GATEWAY_SETUP_EXECUTED' => 'false']);
+
+    expect($stop->getErrorOutput())->not->toContain('not set up')
+        ->and($status->getExitCode())->toBe(1)
+        ->and($status->getErrorOutput())->toContain('not set up');
+});
