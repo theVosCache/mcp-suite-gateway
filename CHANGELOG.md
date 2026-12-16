@@ -5,6 +5,8 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-16
+
 ### Added
 - `mcp-gateway tui` (phase 7): Overview, Sessions, Servers, Profiles, Secrets and Logs tabs on the shared TUI
   package, live from the service's events, every change through the service API. Servers are added and changed in a
