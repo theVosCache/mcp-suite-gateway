@@ -5,6 +5,12 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `mcp-gateway tui` (phase 7): Overview, Sessions, Servers, Profiles, Secrets and Logs tabs on the shared TUI
+  package, live from the service's events, every change through the service API. Servers are added and changed in a
+  form (the service's error shows under it), removals ask first, logins open the browser, secrets are typed hidden
+  and never drawn. `log.tail` also reads the refresh log (`kind: refresh`).
+
 ## [0.1.1] - 2026-12-16
 
 ### Added

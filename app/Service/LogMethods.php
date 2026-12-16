@@ -94,7 +94,8 @@ final readonly class LogMethods implements Handler
         $path = match ($kind) {
             'calls' => $this->state->calls->path,
             'gateway' => $this->state->log->path,
-            default => throw ServiceError::invalid("log.tail takes kind calls or gateway, not {$kind}."),
+            'refresh' => $this->state->home.'/log/refresh.jsonl',
+            default => throw ServiceError::invalid("log.tail takes kind calls, refresh or gateway, not {$kind}."),
         };
         $lines = max(1, min(1000, (int) ($call->params['lines'] ?? 50)));
 

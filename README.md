@@ -5,8 +5,8 @@ started per session, HTTP servers with a fixed token or OAuth, whose tokens the 
 mcp-suite workspace (`theVosCache/mcp-suite-workspace`): the design is in its `docs/plan/mcp_gateway.md`, the build
 plan in `docs/build_plan/mcp_gateway/`.
 
-Status: 0.1.0 (2026-12-16): phases 0 to 6 of the build plan are built; the TUI (phase 7) comes next. Not yet in
-daily use: no servers are moved behind it yet.
+Status: 0.1.1 released (2026-12-16); phases 0 to 7 of the build plan are built (the TUI is not released yet). Not
+yet in daily use: no servers are moved behind it yet.
 
 ## Use
 
@@ -21,8 +21,9 @@ mcp-gateway profile:add work notes search crm
 ```
 
 Then one entry in the client: `{"command": "mcp-gateway", "args": ["mcp"]}`. A session picks a profile with the
-`gateway_use` tool and gets that profile's tools as `<server>__<tool>`. `mcp-gateway status`, `session:list` and
-`log:tail` show what happens.
+`gateway_use` tool and gets that profile's tools as `<server>__<tool>`. `mcp-gateway tui` shows and manages it all
+(sessions, servers, profiles, secrets, logins, logs); `status`, `session:list` and `log:tail` do the same on the
+command line.
 
 ## Develop
 
