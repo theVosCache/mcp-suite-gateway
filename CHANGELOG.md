@@ -5,6 +5,13 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-16
+
+### Fixed
+- Symfony 7.4.27, which clears 23 security advisories in the Symfony packages.
+- Every release repeated the build number: the release workflow now commits the raised `builds/.build-number` back
+  to master.
+
 ## [0.2.0] - 2026-12-16
 
 ### Added
