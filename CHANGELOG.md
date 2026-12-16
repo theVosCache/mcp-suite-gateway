@@ -27,3 +27,10 @@ versions follow [semantic versioning](https://semver.org/).
   `cache.store`, `refresh.failed`, `tools.refresh`, `call.log`, `log.tail`; events `session.*`, `upstream.*`,
   `tools.changed`, `call`. The call log `<home>/log/calls.jsonl` holds no arguments or results.
 - CLI: `session:list`, `session:close`, `log:tail`, `tools <server> [--refresh]`.
+- The upstream extension (phase 3) on top of laravel/mcp: `GatewayProtocol` keeps notifications and answers server
+  requests; the worker reads upstreams between calls. An upstream's `tools/list_changed` refreshes the cache and
+  reaches every session using it; `notifications/message` goes to the gateway log (and to a session that set a log
+  level); progress of a running call reaches the session; elicitation, sampling and roots requests are forwarded to
+  the session's client when it declared the capability, and refused clearly otherwise.
+- A restarted upstream (crash, timeout) is noticed: the call that died says so, the next result starts with a note
+  that the server lost its state, and the service sends `upstream.restarted`. A timeout ends only that call.

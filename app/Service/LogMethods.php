@@ -18,7 +18,7 @@ final readonly class LogMethods implements Handler
 
     public function methods(): array
     {
-        return ['call.log', 'log.tail'];
+        return ['call.log', 'log.tail', 'upstream.log', 'upstream.restarted'];
     }
 
     public function handle(Call $call): array
@@ -26,6 +26,8 @@ final readonly class LogMethods implements Handler
         return match ($call->method) {
             'call.log' => $this->log($call),
             'log.tail' => $this->tail($call),
+            'upstream.log' => $this->upstreamLog($call),
+            'upstream.restarted' => $this->restarted($call),
             default => throw ServiceError::notFound("No method {$call->method}."),
         };
     }
@@ -52,6 +54,33 @@ final readonly class LogMethods implements Handler
             $session->lastCallAt = $entry['at'];
         }
         $call->service->emit('call', $entry);
+
+        return ['ok' => true];
+    }
+
+    /**
+     * An upstream's log message (notifications/message) goes to the gateway log.
+     *
+     * @return array<string, mixed>
+     */
+    private function upstreamLog(Call $call): array
+    {
+        $level = is_string($call->params['level'] ?? null) ? $call->params['level'] : 'info';
+        $text = is_string($call->params['text'] ?? null) ? mb_substr($call->params['text'], 0, 500) : '';
+        $this->state->log->write("{$call->string('server')} ({$level}): ".str_replace("\n", ' ', $text));
+
+        return ['ok' => true];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function restarted(Call $call): array
+    {
+        $server = $call->string('server');
+        $session = $call->string('session');
+        $this->state->log->write("{$server} was restarted in session {$session}.");
+        $call->service->emit('upstream.restarted', ['session' => $session, 'server' => $server]);
 
         return ['ok' => true];
     }

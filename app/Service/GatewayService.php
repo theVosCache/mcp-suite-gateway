@@ -46,7 +46,7 @@ final class GatewayService extends ServiceDefinition
             'cli' => ['*'],
             'tui' => ['*'],
             'web' => ['*'],
-            'worker' => ['server.list', 'profile.list', 'config.get', 'cache.tools', 'cache.store', 'refresh.failed', 'worker.session', 'call.log'],
+            'worker' => ['server.list', 'profile.list', 'config.get', 'cache.tools', 'cache.store', 'refresh.failed', 'worker.session', 'call.log', 'upstream.log', 'upstream.restarted'],
             'session' => ['session.open'],
         ];
     }

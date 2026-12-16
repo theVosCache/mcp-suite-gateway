@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Worker;
 
 use App\Config\ServerConfig;
+use App\Upstream\UpstreamHandler;
+use Closure;
+use Laravel\Mcp\Client\Exceptions\TimeoutException;
 use Laravel\Mcp\Exceptions\JsonRpcException;
 use stdClass;
 use Throwable;
@@ -12,10 +15,32 @@ use Throwable;
 /**
  * The MCP server one session talks to: initialize, tools/list (the gateway tools + the profile's tools from the
  * cache) and tools/call (a gateway tool, or `<server>__<tool>` routed to the upstream). Messages in, messages out:
- * the worker moves the lines.
+ * the worker moves the lines. It also handles what upstreams send on their own (UpstreamHandler): list changes,
+ * log messages and progress are passed on, elicitation and sampling requests go to the session's client.
  */
-final class SessionServer
+final class SessionServer implements UpstreamHandler
 {
+    /** Which client capability a server request needs. */
+    private const array REQUESTS = ['elicitation/create' => 'elicitation', 'sampling/createMessage' => 'sampling', 'roots/list' => 'roots'];
+
+    private stdClass $capabilities;
+
+    private bool $logging = false;
+
+    /** @var array<string, true> servers whose tool list changed, refreshed at the next tick */
+    private array $changed = [];
+
+    private bool $listChanged = false;
+
+    /** The progress token of the call that runs now, passed to the upstream. */
+    private string|int|null $progressToken = null;
+
+    /** @var (Closure(array<string, mixed>|stdClass): void)|null writes one message to the session */
+    private ?Closure $emit = null;
+
+    /** @var (Closure(string, stdClass): stdClass)|null sends a request to the session's client and waits for its answer */
+    private ?Closure $ask = null;
+
     public const array PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
     private const string SEPARATOR = '__';
@@ -37,7 +62,20 @@ final class SessionServer
         private readonly Upstreams $upstreams,
         private readonly ServiceLink $link,
         private readonly string $version,
-    ) {}
+    ) {
+        $this->capabilities = new stdClass;
+        $this->upstreams->handleWith($this);
+    }
+
+    /**
+     * @param  Closure(array<string, mixed>|stdClass): void  $emit
+     * @param  Closure(string, stdClass): stdClass  $ask
+     */
+    public function connect(Closure $emit, Closure $ask): void
+    {
+        $this->emit = $emit;
+        $this->ask = $ask;
+    }
 
     /**
      * @param  array<string, mixed>  $message  one JSON-RPC message from the client
@@ -55,8 +93,9 @@ final class SessionServer
 
         try {
             [$result, $notifications] = match ($method) {
-                'initialize' => [$this->initialize($params), []],
+                'initialize' => [$this->initialize($params, $raw?->params->capabilities ?? null), []],
                 'ping' => [new stdClass, []],
+                'logging/setLevel' => [$this->startLogging(), []],
                 'tools/list' => [['tools' => $this->toolList()], []],
                 'tools/call' => $this->callTool($params, $raw?->params->arguments ?? null),
                 default => throw new UpstreamError("Method not found: {$method}", -32601),
@@ -72,8 +111,9 @@ final class SessionServer
      * @param  array<string, mixed>  $params
      * @return array<string, mixed>
      */
-    private function initialize(array $params): array
+    private function initialize(array $params, mixed $capabilities): array
     {
+        $this->capabilities = $capabilities instanceof stdClass ? $capabilities : new stdClass;
         $requested = is_string($params['protocolVersion'] ?? null) ? $params['protocolVersion'] : self::PROTOCOLS[0];
         $clientName = $params['clientInfo']['name'] ?? null;
         $this->client = is_string($clientName) ? $clientName : null;
@@ -82,7 +122,7 @@ final class SessionServer
 
         return [
             'protocolVersion' => in_array($requested, self::PROTOCOLS, true) ? $requested : self::PROTOCOLS[0],
-            'capabilities' => ['tools' => ['listChanged' => true]],
+            'capabilities' => ['tools' => ['listChanged' => true], 'logging' => new stdClass],
             'serverInfo' => ['name' => 'mcp-gateway', 'version' => $this->version],
             'instructions' => $this->instructions(),
         ];
@@ -133,6 +173,8 @@ final class SessionServer
     {
         $name = (string) ($params['name'] ?? '');
         $arguments = is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
+        $token = $params['_meta']['progressToken'] ?? null;
+        $this->progressToken = is_string($token) || is_int($token) ? $token : null;
         $objectArguments = $rawArguments instanceof stdClass ? $rawArguments : (object) $arguments;
 
         return match ($name) {
@@ -252,17 +294,31 @@ final class SessionServer
         $wasConnected = $this->upstreams->isConnected($server);
         $started = microtime(true);
         $ok = false;
+        $request = ['name' => $tool, 'arguments' => $arguments];
+        if ($this->progressToken !== null) {
+            $request['_meta'] = (object) ['progressToken' => $this->progressToken];
+        }
         try {
-            $result = $this->upstreams->client($server)->request('tools/call', ['name' => $tool, 'arguments' => $arguments]);
+            $result = $this->upstreams->client($server)->request('tools/call', $request);
             $ok = ($result->isError ?? false) !== true;
+            if ($this->upstreams->restarted($server)) {
+                $this->link->tell('upstream.restarted', ['server' => $server]);
+                $note = (object) ['type' => 'text', 'text' => "Note: {$server} was restarted (a new process) and lost what it kept in memory. Set up again what this session set up before (for aibus: call bus_session again)."];
+                $result->content = [$note, ...(is_array($result->content ?? null) ? $result->content : [])];
+            }
 
             return $result;
         } catch (JsonRpcException $exception) {
             throw new UpstreamError($exception->getMessage(), $exception->getCode());
-        } catch (Throwable $exception) {
-            $this->upstreams->disconnect($server);
+        } catch (TimeoutException) {
+            $this->upstreams->restarted($server);
+            $seconds = rtrim(rtrim(number_format($config->timeout ?? 0, 1, '.', ''), '0'), '.');
 
-            return self::failure("{$server} failed: {$exception->getMessage()}");
+            return self::failure("{$server} did not answer within {$seconds} s; the call was stopped, and {$server} starts again on the next call, without what it kept in memory.");
+        } catch (Throwable $exception) {
+            $this->upstreams->restarted($server);
+
+            return self::failure("{$server} stopped during the call ({$exception->getMessage()}). It starts again on the next call, without what it kept in memory.");
         } finally {
             $this->link->tell('call.log', ['server' => $server, 'tool' => $tool, 'ok' => $ok, 'duration_ms' => (int) round((microtime(true) - $started) * 1000)]);
             if ($wasConnected !== $this->upstreams->isConnected($server)) {
@@ -341,6 +397,117 @@ final class SessionServer
     private function toolsHint(): string
     {
         return $this->servers === [] ? 'Pick a profile with gateway_use first.' : 'Upstream tools are named <server>__<tool>; see tools/list or gateway_use.';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function startLogging(): array
+    {
+        $this->logging = true;
+
+        return [];
+    }
+
+    public function notification(string $server, stdClass $frame): void
+    {
+        $params = $frame->params ?? new stdClass;
+        switch ($frame->method ?? null) {
+            case 'notifications/tools/list_changed':
+                $this->changed[$server] = true;
+                break;
+            case 'notifications/message':
+                $data = $params->data ?? '';
+                $text = is_string($data) ? $data : (string) json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+                $level = is_string($params->level ?? null) ? $params->level : 'info';
+                $this->link->tell('upstream.log', ['server' => $server, 'level' => $level, 'text' => mb_substr($text, 0, 500)]);
+                if ($this->logging && $this->emit instanceof Closure) {
+                    $forward = $params instanceof stdClass ? clone $params : new stdClass;
+                    $forward->logger = $server;
+                    ($this->emit)(['jsonrpc' => '2.0', 'method' => 'notifications/message', 'params' => $forward]);
+                }
+                break;
+            case 'notifications/progress':
+                if ($this->emit instanceof Closure) {
+                    ($this->emit)($frame);
+                }
+                break;
+        }
+    }
+
+    public function request(string $server, stdClass $frame): stdClass
+    {
+        $method = is_string($frame->method ?? null) ? $frame->method : '';
+        $capability = self::REQUESTS[$method] ?? null;
+        if ($capability === null || ! property_exists($this->capabilities, $capability) || ! $this->ask instanceof Closure) {
+            return (object) ['error' => (object) [
+                'code' => -32601,
+                'message' => "The client of this mcp-gateway session cannot answer {$method}: mcp-gateway passes it on only when the client supports it.",
+            ]];
+        }
+        $params = ($frame->params ?? null) instanceof stdClass ? $frame->params : new stdClass;
+
+        return ($this->ask)($method, $params);
+    }
+
+    public function clientCapabilities(): stdClass
+    {
+        $capabilities = new stdClass;
+        foreach (array_unique(self::REQUESTS) as $capability) {
+            if (property_exists($this->capabilities, $capability)) {
+                $capabilities->{$capability} = $this->capabilities->{$capability};
+            }
+        }
+
+        return $capabilities;
+    }
+
+    /**
+     * Work between messages: refresh the tool lists that changed (the service then tells every session using them).
+     */
+    public function tick(): void
+    {
+        $this->upstreams->idle();
+        foreach (array_keys($this->changed) as $server) {
+            unset($this->changed[$server]);
+            try {
+                // The upstream said its list changed: this session hears of it; other sessions only when the cached
+                // list really differs (the service's tools.changed).
+                $this->upstreams->refresh($server);
+                if (in_array($server, $this->servers, true)) {
+                    $this->listChanged = true;
+                }
+            } catch (Throwable $exception) {
+                fwrite(STDERR, "worker {$this->session}: refreshing the tools of {$server} failed: {$exception->getMessage()}\n");
+            }
+        }
+    }
+
+    /**
+     * An event from the service.
+     *
+     * @param  array<string, mixed>  $event
+     */
+    public function serviceEvent(array $event): void
+    {
+        if (($event['event'] ?? null) !== 'tools.changed') {
+            return;
+        }
+        $server = (string) ($event['data']['server'] ?? '');
+        if (! $this->upstreams->ownChange($server) && in_array($server, $this->servers, true)) {
+            $this->listChanged = true;
+        }
+    }
+
+    /**
+     * Sends tools/list_changed once when one of the session's servers changed its tools.
+     */
+    public function flush(): void
+    {
+        if ($this->listChanged && $this->emit instanceof Closure) {
+            $this->listChanged = false;
+            ($this->emit)(['jsonrpc' => '2.0', 'method' => 'notifications/tools/list_changed']);
+        }
     }
 
     /**

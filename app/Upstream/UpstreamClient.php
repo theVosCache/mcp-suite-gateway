@@ -9,14 +9,34 @@ use Laravel\Mcp\Schema\Implementation;
 use stdClass;
 
 /**
- * laravel/mcp's client with raw requests: tool lists and results reach the session exactly as the upstream sent
- * them (names, schemas, annotations, _meta, structuredContent, and empty objects that stay {}).
+ * laravel/mcp's client on the gateway's protocol: raw requests (tool lists and results reach the session exactly as
+ * the upstream sent them, empty objects too), notifications and server requests to a handler, reading between calls.
  */
 final class UpstreamClient extends Client
 {
-    public function __construct(private readonly RecordingTransport $recorder, ?Implementation $clientInfo = null)
+    public function __construct(private readonly RecordingTransport $recorder, Implementation $clientInfo, string $server, UpstreamHandler $handler)
     {
         parent::__construct($this->recorder, $clientInfo);
+        $this->protocol = new GatewayProtocol($this->recorder, $clientInfo, $server, $handler);
+    }
+
+    public function transport(): RecordingTransport
+    {
+        return $this->recorder;
+    }
+
+    /** The upstream process's pid (stdio, while it runs). */
+    public function pid(): ?int
+    {
+        return $this->recorder->inner instanceof GatewayStdioTransport ? $this->recorder->inner->pid() : null;
+    }
+
+    /** Handles what the upstream sent while no call was running. */
+    public function idle(): void
+    {
+        if ($this->protocol instanceof GatewayProtocol && $this->protocol->connected()) {
+            $this->protocol->idle();
+        }
     }
 
     /**

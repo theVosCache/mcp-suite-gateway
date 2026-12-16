@@ -54,7 +54,7 @@ final class WorkerCommand extends Command
         $allow = is_string($allow) && $allow !== '' ? array_values(array_filter(explode(',', $allow))) : null;
 
         $server = new SessionServer($session, $allow, $upstreams, $link, (string) config('app.version'));
-        (new Worker($socket, $server, $upstreams))->run();
+        (new Worker($socket, $server, $upstreams, $link))->run();
         $link->close();
 
         return self::SUCCESS;

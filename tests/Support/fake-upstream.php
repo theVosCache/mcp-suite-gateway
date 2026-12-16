@@ -15,6 +15,10 @@ declare(strict_types=1);
  *   pid          returns this process's pid
  *   args         returns its arguments exactly as they came (empty objects stay {})
  *   nested       returns structuredContent with an empty object in it
+ *   later        answers at once, then sends tools/list_changed `seconds` later (stdio)
+ *   progress     sends two notifications/progress for the call's progressToken before its answer
+ *   sample       sends a sampling/createMessage request to the client before its answer
+ * After `notify` (stdio), tools/list also holds the tool `extra`.
  * Extra arguments (such as --marker=<home>) are ignored: tests use them to find the process with pgrep.
  */
 
@@ -33,6 +37,10 @@ function fake_tools(): array
         ['name' => 'pid', 'description' => 'Returns the process id.', 'inputSchema' => $object, 'annotations' => ['readOnlyHint' => true]],
         ['name' => 'args', 'description' => 'Returns its arguments as they came.', 'inputSchema' => ['type' => 'object', 'properties' => ['filter' => ['type' => 'object', 'properties' => new stdClass]]], '_meta' => new stdClass],
         ['name' => 'nested', 'description' => 'Returns an empty object inside structuredContent.', 'inputSchema' => $object, 'outputSchema' => ['type' => 'object', 'properties' => ['empty' => ['type' => 'object']]]],
+        ['name' => 'later', 'description' => 'Sends tools/list_changed later.', 'inputSchema' => ['type' => 'object', 'properties' => ['seconds' => ['type' => 'number']]]],
+        ['name' => 'progress', 'description' => 'Reports progress.', 'inputSchema' => $object],
+        ['name' => 'sample', 'description' => 'Asks the client for a sampling request first.', 'inputSchema' => $object],
+        ...(($GLOBALS['fake_extra'] ?? false) ? [['name' => 'extra', 'description' => 'Appears after notify.', 'inputSchema' => $object]] : []),
     ];
 }
 
@@ -79,6 +87,7 @@ function fake_handle(array $msg, callable $send, ?callable $read = null): void
                     $send(fake_text($id, 'slept'));
                     break;
                 case 'notify':
+                    $GLOBALS['fake_extra'] = true;
                     $send(['jsonrpc' => '2.0', 'method' => 'notifications/tools/list_changed']);
                     $send(['jsonrpc' => '2.0', 'method' => 'notifications/message', 'params' => ['level' => 'info', 'data' => 'hello from upstream']]);
                     $send(fake_text($id, 'notified'));
@@ -104,6 +113,23 @@ function fake_handle(array $msg, callable $send, ?callable $read = null): void
                     $raw = json_decode($GLOBALS['fake_raw'] ?? '{}', false);
                     $send(fake_text($id, json_encode($raw->params->arguments ?? new stdClass, JSON_UNESCAPED_SLASHES)));
                     break;
+                case 'later':
+                    $GLOBALS['fake_scheduled'][] = [microtime(true) + (float) ($args['seconds'] ?? 1), ['jsonrpc' => '2.0', 'method' => 'notifications/tools/list_changed']];
+                    $send(fake_text($id, 'later'));
+                    break;
+                case 'progress':
+                    $token = $msg['params']['_meta']['progressToken'] ?? null;
+                    if ($token !== null) {
+                        $send(['jsonrpc' => '2.0', 'method' => 'notifications/progress', 'params' => ['progressToken' => $token, 'progress' => 1, 'total' => 2]]);
+                        $send(['jsonrpc' => '2.0', 'method' => 'notifications/progress', 'params' => ['progressToken' => $token, 'progress' => 2, 'total' => 2]]);
+                    }
+                    $send(fake_text($id, 'progressed'));
+                    break;
+                case 'sample':
+                    $send(['jsonrpc' => '2.0', 'id' => 'sample-1', 'method' => 'sampling/createMessage', 'params' => ['messages' => [['role' => 'user', 'content' => ['type' => 'text', 'text' => 'Hi?']]], 'maxTokens' => 10]]);
+                    $reply = $read ? $read() : null;
+                    $send(fake_text($id, 'client answered: '.json_encode($reply)));
+                    break;
                 case 'nested':
                     $send(fake_text($id, 'nested', ['structuredContent' => ['empty' => new stdClass, 'list' => []], '_meta' => new stdClass]));
                     break;
@@ -121,7 +147,23 @@ if (PHP_SAPI === 'cli') {
         fwrite(STDOUT, json_encode($m, JSON_UNESCAPED_SLASHES)."\n");
         fflush(STDOUT);
     };
-    $read = function (): ?array {
+    // Unbuffered: a second line must never wait in PHP's buffer where stream_select cannot see it.
+    stream_set_read_buffer(STDIN, 0);
+    // Reads one message; meanwhile sends what `later` scheduled when its time comes.
+    $read = function () use ($send): ?array {
+        while (true) {
+            foreach ($GLOBALS['fake_scheduled'] ?? [] as $index => [$at, $message]) {
+                if (microtime(true) >= $at) {
+                    $send($message);
+                    unset($GLOBALS['fake_scheduled'][$index]);
+                }
+            }
+            $streams = [STDIN];
+            $none = null;
+            if (stream_select($streams, $none, $none, 0, 50_000) > 0) {
+                break;
+            }
+        }
         $line = fgets(STDIN);
         if ($line === false) {
             return null;

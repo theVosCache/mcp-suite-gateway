@@ -44,9 +44,9 @@ final class McpSession
      *
      * @return array<string, mixed>
      */
-    public function initialize(string $client = 'claude-code'): array
+    public function initialize(string $client = 'claude-code', array $capabilities = []): array
     {
-        $result = $this->request('initialize', ['protocolVersion' => '2025-11-25', 'capabilities' => (object) [], 'clientInfo' => ['name' => $client, 'version' => '2.1']]);
+        $result = $this->request('initialize', ['protocolVersion' => '2025-11-25', 'capabilities' => (object) $capabilities, 'clientInfo' => ['name' => $client, 'version' => '2.1']]);
         $this->notify('notifications/initialized');
 
         return $result['result'];

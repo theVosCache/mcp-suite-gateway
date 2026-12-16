@@ -41,6 +41,47 @@ final readonly class ServiceLink
         }
     }
 
+    /**
+     * @param  list<string>  $events
+     */
+    public function subscribe(array $events): void
+    {
+        $this->client->call('subscribe', ['events' => $events]);
+    }
+
+    /**
+     * @return resource|null the connection, to wait on with stream_select
+     */
+    public function stream()
+    {
+        try {
+            $stream = $this->client->stream();
+        } catch (Throwable) {
+            return null;
+        }
+
+        return is_resource($stream) ? $stream : null;
+    }
+
+    /**
+     * The events that arrived (waits a few milliseconds at most).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function events(): array
+    {
+        $events = [];
+        try {
+            while (($event = $this->client->nextEvent(0.005)) !== null) {
+                $events[] = $event;
+            }
+        } catch (Throwable $exception) {
+            fwrite(STDERR, "worker {$this->session}: reading service events failed: {$exception->getMessage()}\n");
+        }
+
+        return $events;
+    }
+
     public function close(): void
     {
         $this->client->close();
