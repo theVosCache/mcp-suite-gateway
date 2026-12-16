@@ -10,6 +10,7 @@ versions follow [semantic versioning](https://semver.org/).
   package, live from the service's events, every change through the service API. Servers are added and changed in a
   form (the service's error shows under it), removals ask first, logins open the browser, secrets are typed hidden
   and never drawn. `log.tail` also reads the refresh log (`kind: refresh`).
+- `mcp-gateway selfupdate`, without the dash, does the same as `self-update` (common 0.1.3).
 
 ## [0.1.1] - 2026-12-16
 
