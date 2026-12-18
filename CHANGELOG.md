@@ -5,6 +5,8 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-19
+
 ### Fixed
 - Installed from the PHAR, the launchd agent never started: launchd has no `php` on its PATH. Service package 0.1.3
   starts the PHAR with the full path of the PHP that installed it, and gives the agent the installer's PATH. After a
