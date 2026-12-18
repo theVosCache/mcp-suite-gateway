@@ -5,6 +5,11 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Installed from the PHAR, the launchd agent never started: launchd has no `php` on its PATH. Service package 0.1.3
+  starts the PHAR with the full path of the PHP that installed it, and gives the agent the installer's PATH. After a
+  PHP upgrade that moves PHP, run `service:uninstall` and `service:install` again.
+
 ### Changed
 - The token store is the common package's `SecretStore` (common 0.2.0), no longer the gateway's own copy. The files
   (`secrets.json`, `secret.key`) keep the same format, so the secrets and OAuth logins of an earlier version still
