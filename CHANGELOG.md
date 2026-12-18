@@ -11,6 +11,8 @@ versions follow [semantic versioning](https://semver.org/).
   read.
 - Service package 0.1.1: the service also stops cleanly on SIGHUP, and a stop signal that comes while it starts no
   longer leaves it running.
+- The code is grouped under `app/Gateway` (Config, Server, Mcp, Tui, Lifecycle), and the tests follow it. No change
+  in behaviour.
 
 ## [0.2.1] - 2026-12-16
 

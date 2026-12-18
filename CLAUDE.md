@@ -21,6 +21,21 @@ validation points; the service API in `service_api_v1.md`) before working here. 
 - `./vendor/bin/pint` formats; `./vendor/bin/rector` applies Rector's changes (never in CI).
 - `php mcp-gateway build` builds the PHAR; commit `builds/.build-number`.
 
+## Layout
+Laravel Zero's own folders stay where they are: `app/Commands` (every command), `app/Console`, `app/Providers`. The
+gateway's code is under `app/Gateway` (user, 2026-12-18); the tests mirror it (`tests/Unit/Gateway`,
+`tests/Feature/Gateway`).
+```
+app/Gateway/
+  Gateway.php   who the tool is (`Tool`), for the packages
+  Config/       config.yaml: servers and profiles (used by Server and Mcp)
+  Server/       the background service (`serve`): API methods (`Methods/`), state, sessions, tool cache (`Cache/`),
+                OAuth (`OAuth/`) and its logs (`Logs/`)
+  Mcp/          the MCP side: a worker per session (`Session/`) and its upstream clients (`Upstream/`)
+  Tui/          `mcp-gateway tui`: screen, data, backend, and the tabs (`Tabs/`)
+  Lifecycle/    hooks into the common package: setup and after-update
+```
+
 ## Conventions
 - PHP 8.3 to 8.5: `config.platform.php` is 8.3.0; no 8.4-only language features. `declare(strict_types=1)` in every
   file (a test checks it). Classes are `final` unless they are meant to be extended (user, 2026-12-16).

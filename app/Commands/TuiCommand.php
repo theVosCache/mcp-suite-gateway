@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
-use App\Tui\ApiBackend;
-use App\Tui\GatewayScreen;
+use App\Gateway\Tui\ApiBackend;
+use App\Gateway\Tui\GatewayScreen;
 use Illuminate\Console\Command;
 use TheVosCache\McpSuite\Common\Home\HomeFolder;
 use TheVosCache\McpSuite\Service\Server\ServiceDefinition;

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Commands;
 
-use App\Upstream\UpstreamFactory;
-use App\Worker\ServiceLink;
-use App\Worker\SessionServer;
-use App\Worker\Upstreams;
-use App\Worker\Worker;
+use App\Gateway\Mcp\Session\ServiceLink;
+use App\Gateway\Mcp\Session\SessionServer;
+use App\Gateway\Mcp\Session\Worker;
+use App\Gateway\Mcp\Upstream\UpstreamFactory;
+use App\Gateway\Mcp\Upstream\Upstreams;
 use Illuminate\Console\Command;
 use TheVosCache\McpSuite\Service\Server\ServiceDefinition;
 use Throwable;

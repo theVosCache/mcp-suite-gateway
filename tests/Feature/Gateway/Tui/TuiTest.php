@@ -1,0 +1,188 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Gateway\Tui\ApiBackend;
+use App\Gateway\Tui\GatewayScreen;
+use PhpTui\Term\Event\CharKeyEvent;
+use PhpTui\Term\KeyCode;
+use PhpTui\Term\KeyModifiers;
+use Tests\Support\FakeOAuthServer;
+use Tests\Support\GatewayProcesses as Gateway;
+use Tests\Support\McpSession;
+use TheVosCache\McpSuite\Tui\TabbedViewer;
+use TheVosCache\McpSuite\Tui\Testing\Keys;
+use TheVosCache\McpSuite\Tui\Testing\Render;
+
+/**
+ * The screen as `mcp-gateway tui` builds it, on a real service, with the browser replaced by a list of links.
+ *
+ * @param  list<string>  $opened
+ */
+function screen(string $home, array &$opened): TabbedViewer
+{
+    $backend = new ApiBackend(Gateway::client($home, 'tui'), function (string $link) use (&$opened): void {
+        $opened[] = $link;
+    });
+
+    return GatewayScreen::viewer($backend);
+}
+
+/** Ticks the screen until its text contains $needle (or the time is up); returns the text. */
+function until(TabbedViewer $viewer, string $needle, float $seconds = 3.0): string
+{
+    $deadline = microtime(true) + $seconds;
+    do {
+        $viewer->tick();
+        $text = Render::text($viewer->build(), 120, 40);
+        if (str_contains($text, $needle)) {
+            return $text;
+        }
+        usleep(20_000);
+    } while (microtime(true) < $deadline);
+
+    return $text;
+}
+
+function toTab(TabbedViewer $viewer, int $index): void
+{
+    Keys::press($viewer, KeyCode::Tab, $index);
+}
+
+beforeEach(function (): void {
+    Gateway::serve($this->home);
+    $this->opened = [];
+});
+
+it('shows the six agreed tabs and the service on the overview', function (): void {
+    $viewer = screen($this->home, $this->opened);
+    $text = until($viewer, 'Service');
+
+    expect($text)->toContain('Overview')->toContain('Sessions')->toContain('Servers')->toContain('Profiles')->toContain('Secrets')->toContain('Logs')
+        ->and($text)->toContain('pid')->toContain('Sessions  0 open');
+});
+
+it('adds a server through a form, and the change goes through the API', function (): void {
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 2);
+    Keys::type($viewer, 'a');
+    Keys::type($viewer, 'notes');
+    Keys::press($viewer, KeyCode::Tab, 2);
+    Keys::type($viewer, '"'.PHP_BINARY.'" '.dirname(__DIR__, 3).'/Support/fake-upstream.php');
+    $viewer->handle(CharKeyEvent::new('s', KeyModifiers::CONTROL));
+    $text = until($viewer, 'notes');
+
+    expect(Gateway::client($this->home)->call('server.list')['servers'][0])->toMatchArray(['name' => 'notes', 'type' => 'stdio', 'command' => PHP_BINARY])
+        ->and($text)->toContain('notes')->toContain('stdio');
+});
+
+it('shows the service error under the form and keeps the form open', function (): void {
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 2);
+    Keys::type($viewer, 'a');
+    Keys::type($viewer, 'Bad Name');
+    $viewer->handle(CharKeyEvent::new('s', KeyModifiers::CONTROL));
+    $text = until($viewer, 'cannot be a server name');
+
+    expect($text)->toContain('cannot be a server name')
+        ->and(Gateway::client($this->home)->call('server.list')['servers'])->toBe([]);
+});
+
+it('shows a session within a second, and its calls as they run', function (): void {
+    Gateway::client($this->home)->call('server.add', fakeServer($this->home));
+    Gateway::client($this->home)->call('profile.add', ['name' => 'personal', 'servers' => ['fake']]);
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 1);
+    until($viewer, 'No sessions');
+
+    $session = new McpSession($this->home);
+    $session->initialize('claude-code');
+    $opened = microtime(true);
+    $shown = until($viewer, 'claude-code', 3);
+    $took = microtime(true) - $opened;
+    $session->call('gateway_use', ['profile' => 'personal']);
+    $session->call('fake__echo', ['text' => 'hi']);
+    $calls = until($viewer, 'echo');
+
+    expect($shown)->toContain('claude-code')
+        ->and($took)->toBeLessThan(1.0)
+        ->and($calls)->toContain('personal')->toContain('echo');
+});
+
+it('closes a session after asking', function (): void {
+    $session = new McpSession($this->home);
+    $session->initialize('claude-code');
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 1);
+    until($viewer, 'claude-code');
+
+    Keys::type($viewer, 'x');
+    $asked = Render::text($viewer->build(), 120, 40);
+    Keys::press($viewer, KeyCode::Right);
+    Keys::press($viewer, KeyCode::Enter);
+
+    expect($asked)->toContain('Close session')
+        ->and(Gateway::waitFor(fn (): bool => ! $session->isRunning(), 3))->toBeTrue();
+});
+
+it('toggles servers of a profile', function (): void {
+    Gateway::client($this->home)->call('server.add', fakeServer($this->home));
+    Gateway::client($this->home)->call('server.add', fakeServer($this->home, 'other'));
+    Gateway::client($this->home)->call('profile.add', ['name' => 'work', 'servers' => ['fake']]);
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 3);
+    until($viewer, 'work');
+
+    Keys::press($viewer, KeyCode::Right);
+    Keys::press($viewer, KeyCode::Down);
+    Keys::type($viewer, ' ');
+
+    expect(Gateway::waitFor(fn (): bool => Gateway::client($this->home)->call('profile.list')['profiles'][0]['servers'] === ['fake', 'other'], 3))->toBeTrue();
+});
+
+it('sets a secret typed hidden, and never draws its value', function (): void {
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 4);
+    Keys::type($viewer, 's');
+    Keys::type($viewer, 'search');
+    Keys::press($viewer, KeyCode::Tab);
+    Keys::type($viewer, 'tw_live_abc123');
+    $typing = Render::text($viewer->build(), 120, 40);
+    $viewer->handle(CharKeyEvent::new('s', KeyModifiers::CONTROL));
+    $listed = until($viewer, '…c123');
+
+    expect($typing)->not->toContain('tw_live')
+        ->and($listed)->toContain('search')->toContain('…c123')->not->toContain('tw_live')
+        ->and(Gateway::client($this->home)->call('secret.list')['secrets'][0]['name'])->toBe('search');
+});
+
+it('logs in from the Servers tab: the browser opens and the state turns ok', function (): void {
+    $oauth = new FakeOAuthServer;
+    Gateway::client($this->home)->call('server.add', ['name' => 'crm', 'type' => 'http', 'url' => $oauth->url(), 'auth' => 'oauth']);
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 2);
+    until($viewer, 'crm');
+
+    Keys::type($viewer, 'l');
+    expect($this->opened)->toHaveCount(1);
+    $oauth->browse($this->opened[0]);
+    $text = until($viewer, 'oauth: ok', 5);
+
+    expect($text)->toContain('oauth: ok');
+});
+
+it('shows the logs live', function (): void {
+    Gateway::client($this->home)->call('server.add', fakeServer($this->home));
+    Gateway::client($this->home)->call('profile.add', ['name' => 'personal', 'servers' => ['fake']]);
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 5);
+    until($viewer, 'Calls');
+
+    $session = new McpSession($this->home);
+    $session->initialize();
+    $session->call('gateway_use', ['profile' => 'personal']);
+    $session->call('fake__pid');
+    $text = until($viewer, 'pid');
+
+    expect($text)->toContain('fake')->toContain('pid')->toContain('ok');
+});
