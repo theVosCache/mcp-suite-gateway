@@ -46,7 +46,7 @@ abstract class ListTab implements Tab
     public function __construct(protected readonly GatewayData $data) {}
 
     /**
-     * @return list<string> one line per item
+     * @return list<string> one entry per item; an entry may hold more lines ("\n")
      */
     abstract protected function items(): array;
 
@@ -62,6 +62,12 @@ abstract class ListTab implements Tab
     protected function empty(): string
     {
         return 'Nothing here yet.';
+    }
+
+    /** How much of the width the list takes, in percent; the chosen item gets the rest. */
+    protected function listWidth(): int
+    {
+        return 45;
     }
 
     /** A key that is not for the list itself. */
@@ -161,13 +167,17 @@ abstract class ListTab implements Tab
         $this->selected = min($this->selected, max(0, count($items) - 1));
         $lines = $items === []
             ? [Line::fromSpan(Span::styled($this->empty(), Theme::muted()))]
-            : array_map(fn (string $item, int $index): Line => $index === $this->selected
-                ? Line::fromSpan(Span::styled('> '.$item, Theme::highlight()))
-                : Line::fromString('  '.$item), $items, array_keys($items));
+            : array_merge(...array_map(fn (string $item, int $index): array => array_map(
+                fn (string $line, int $row): Line => $index === $this->selected
+                    ? Line::fromSpan(Span::styled(($row === 0 ? '> ' : '  ').$line, Theme::highlight()))
+                    : Line::fromString('  '.$line),
+                explode("\n", $item),
+                array_keys(explode("\n", $item)),
+            ), $items, array_keys($items)));
 
         $main = GridWidget::default()
             ->direction(Direction::Horizontal)
-            ->constraints(Constraint::percentage(45), Constraint::percentage(55))
+            ->constraints(Constraint::percentage($this->listWidth()), Constraint::percentage(100 - $this->listWidth()))
             ->widgets(
                 Theme::pane($this->listTitle(), ParagraphWidget::fromLines(...$lines)),
                 Theme::pane($this->detailTitle(), Theme::text($items === [] ? '' : $this->detail())),

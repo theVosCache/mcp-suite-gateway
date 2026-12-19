@@ -25,6 +25,11 @@ final class LogsTab extends ListTab
         return implode(' ─ ', array_map(fn (string $kind, string $label): string => $kind === $this->kind ? "[{$label}]" : $label, array_keys(self::KINDS), self::KINDS));
     }
 
+    protected function listWidth(): int
+    {
+        return 55;
+    }
+
     protected function detailTitle(): string
     {
         return 'Line';
@@ -40,7 +45,7 @@ final class LogsTab extends ListTab
         $lines = array_reverse($this->data->logs[$this->kind]);
 
         return match ($this->kind) {
-            'calls' => array_map(self::call(...), $lines),
+            'calls' => array_map(self::callEntry(...), $lines),
             'refresh' => array_map(function (string $line): string {
                 $entry = (array) json_decode($line, true);
 
@@ -58,9 +63,24 @@ final class LogsTab extends ListTab
         return sprintf('%s  %-9s %-12s %-10s %-10s %-18s %-5s %d ms', substr((string) ($call['at'] ?? ''), 11, 8), $call['session'] ?? '', $call['client'] ?? '', $call['profile'] ?? '', $call['server'] ?? '', $call['tool'] ?? '', ($call['ok'] ?? false) ? 'ok' : 'error', $call['duration_ms'] ?? 0);
     }
 
+    /** One call for the list: who on the first line, the server and tool under it. */
+    public static function callEntry(string $line): string
+    {
+        $call = (array) json_decode($line, true);
+
+        return sprintf('%s  %-9s %-12s %s', substr((string) ($call['at'] ?? ''), 11, 8), $call['session'] ?? '', $call['client'] ?? '', $call['profile'] ?? '')
+            ."\n".sprintf('          %-12s %-18s %-5s %d ms', $call['server'] ?? '', $call['tool'] ?? '', ($call['ok'] ?? false) ? 'ok' : 'error', $call['duration_ms'] ?? 0);
+    }
+
+    /** The chosen line; a JSON line pretty-printed. */
     protected function detail(): string
     {
-        return (string) (array_reverse($this->data->logs[$this->kind])[$this->selected] ?? '');
+        $line = (string) (array_reverse($this->data->logs[$this->kind])[$this->selected] ?? '');
+        $decoded = json_decode($line);
+
+        return is_array($decoded) || is_object($decoded)
+            ? (string) json_encode($decoded, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+            : $line;
     }
 
     protected function keys(): string

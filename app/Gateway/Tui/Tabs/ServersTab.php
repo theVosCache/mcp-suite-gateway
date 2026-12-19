@@ -46,13 +46,15 @@ final class ServersTab extends ListTab
     {
         $server = $this->current();
 
-        return implode("\n", array_filter([
+        $lines = array_filter([
             "Type     {$server['type']}",
             $server['type'] === 'stdio' ? 'Runs     '.trim($server['command'].' '.implode(' ', $server['args'])) : "URL      {$server['url']}",
             'Auth     '.$server['auth'].($server['auth'] === 'oauth' ? ': '.($server['login'] ?? '?') : ''),
             ($server['secrets'] ?? []) === [] ? null : 'Secrets  '.implode(', ', $server['secrets']),
             'Tools    '.($server['tools'] === null ? 'not cached yet (t)' : "{$server['tools']} cached"),
-        ]));
+        ]);
+
+        return implode("\n", [...$lines, ...array_map(fn (string $tool): string => "  {$tool}", $server['tool_names'] ?? [])]);
     }
 
     protected function keys(): string

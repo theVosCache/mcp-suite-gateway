@@ -36,9 +36,15 @@ final class ToolsCommand extends GatewayCommand
 
             return self::FAILURE;
         }
-        $this->line($server['tools'] === null
-            ? "{$server['name']}: no tools cached yet. Run `mcp-gateway tools {$server['name']} --refresh`."
-            : "{$server['name']}: {$server['tools']} tools cached.");
+        if ($server['tools'] === null) {
+            $this->line("{$server['name']}: no tools cached yet. Run `mcp-gateway tools {$server['name']} --refresh`.");
+
+            return self::SUCCESS;
+        }
+        $this->line("{$server['name']}: {$server['tools']} tools cached.");
+        foreach ($server['tool_names'] ?? [] as $tool) {
+            $this->line("  {$tool}");
+        }
 
         return self::SUCCESS;
     }

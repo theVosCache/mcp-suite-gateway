@@ -29,6 +29,11 @@ final class SessionsTab extends ListTab
         return 'No sessions. A session opens when Claude Code or Codex starts `mcp-gateway mcp`.';
     }
 
+    protected function listWidth(): int
+    {
+        return 30;
+    }
+
     protected function items(): array
     {
         return array_map(fn (array $session): string => sprintf('%-9s %-12s %s', $session['id'], $session['client'] ?? '?', $session['profile'] ?? '-'), $this->data->sessions);
@@ -49,7 +54,7 @@ final class SessionsTab extends ListTab
             'Connected  '.(($session['connected'] ?? []) === [] ? 'nothing yet' : implode(', ', $session['connected'])),
             'Started    '.$session['started_at'].'   Last call '.($session['last_call_at'] ?? '-'),
             'Calls',
-            ...array_map(fn (array $call): string => sprintf('  %s %-16s %-5s %d ms', substr((string) $call['at'], 11, 8), $call['tool'], $call['ok'] ? 'ok' : 'error', $call['duration_ms']), array_slice(array_reverse($calls), 0, 12)),
+            ...array_map(fn (array $call): string => sprintf('  %s %-14s %-20s %-5s %d ms', substr((string) $call['at'], 11, 8), $call['server'] ?? '?', $call['tool'], $call['ok'] ? 'ok' : 'error', $call['duration_ms']), array_slice(array_reverse($calls), 0, 12)),
         ]);
     }
 

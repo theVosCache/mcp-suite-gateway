@@ -106,7 +106,17 @@ it('shows a session within a second, and its calls as they run', function (): vo
 
     expect($shown)->toContain('claude-code')
         ->and($took)->toBeLessThan(1.0)
-        ->and($calls)->toContain('personal')->toContain('echo');
+        ->and($calls)->toContain('personal')->toMatch('/fake\s+echo\s+ok/');
+});
+
+it('lists the cached tools of a server', function (): void {
+    Gateway::client($this->home)->call('server.add', fakeServer($this->home));
+    Gateway::client($this->home)->call('tools.refresh', ['server' => 'fake']);
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 2);
+    $text = until($viewer, 'cached');
+
+    expect($text)->toMatch('/Tools\s+\d+ cached/')->toMatch('/^.*│\s+echo\s*│?$/m')->toContain('slow')->toContain('pid');
 });
 
 it('closes a session after asking', function (): void {
@@ -184,5 +194,8 @@ it('shows the logs live', function (): void {
     $session->call('fake__pid');
     $text = until($viewer, 'pid');
 
-    expect($text)->toContain('fake')->toContain('pid')->toContain('ok');
+    expect($text)->toContain('fake')->toContain('pid')->toContain('ok')
+        ->and($text)->toMatch('/^.*\d\d:\d\d:\d\d\s+s-\w+\s+\S+\s+personal\s*│/m')
+        ->and($text)->toMatch('/│\s+fake\s+pid\s+ok\s+\d+ ms\s*│/')
+        ->and($text)->toContain('"tool": "pid"');
 });

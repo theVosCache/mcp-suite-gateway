@@ -25,9 +25,12 @@ final readonly class ConfigMethods implements Handler
      */
     public static function serverWithCache(ServerConfig $server, ServiceState $state): array
     {
+        $cached = $state->tools->get($server->name);
+
         return [
             ...self::server($server),
-            'tools' => $state->tools->count($server->name),
+            'tools' => $cached === null ? null : count($cached['names']),
+            'tool_names' => $cached['names'] ?? null,
             'login' => $server->authKind() === 'oauth' ? $state->tokens->status($server->name)['state'] : null,
         ];
     }
@@ -82,6 +85,7 @@ final readonly class ConfigMethods implements Handler
             'secrets' => $server->secretNames(),
             'login' => null,
             'tools' => null,
+            'tool_names' => null,
         ];
     }
 

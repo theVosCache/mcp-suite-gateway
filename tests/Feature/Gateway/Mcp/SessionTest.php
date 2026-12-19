@@ -220,8 +220,13 @@ it('closes a session from the CLI', function (): void {
 it('fills the tool cache on request', function (): void {
     $refresh = Gateway::cli($this->home, ['tools', 'fake', '--refresh']);
     $cache = json_decode((string) file_get_contents($this->home.'/cache/tools/fake.json'), true);
+    $listed = Gateway::cli($this->home, ['tools', 'fake']);
+    $server = Gateway::client($this->home)->call('server.list')['servers'][0];
 
     expect($refresh->getExitCode())->toBe(0)
+        ->and($listed->getOutput())->toContain('tools cached')->toContain('  echo')
+        ->and($server['tool_names'])->toContain('echo', 'slow', 'pid')
+        ->and($server['tools'])->toBe(count($server['tool_names']))
         ->and($refresh->getOutput())->toContain('echo')
         ->and(array_column($cache['tools'], 'name'))->toContain('echo', 'slow', 'pid')
         ->and(fakeProcesses($this->home))->toBe(0);
