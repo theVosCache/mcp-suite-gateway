@@ -5,6 +5,8 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-19
+
 ### Added
 - The TUI's Servers tab lists a server's cached tools, and `mcp-gateway tools <server>` prints them. `server.list`
   answers them as `tool_names`.
