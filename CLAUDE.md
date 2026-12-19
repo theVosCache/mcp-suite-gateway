@@ -3,7 +3,7 @@
 ## What this is
 `mcp-gateway` (`thevoscache/mcp-suite-gateway`): one local MCP entry for every client, with upstream MCP servers
 behind it. A sub-project of the mcp-suite workspace (`../../`, `theVosCache/mcp-suite-workspace`). Read its design
-`../../docs/plan/mcp_gateway.md` and its build plan `../../docs/build_plan/mcp_gateway/` (phases, start requirements,
+`../../docs/gateway/plan/mcp_gateway.md` and its build plan `../../docs/gateway/build_plan/mcp_gateway/` (phases, start requirements,
 validation points; the service API in `service_api_v1.md`) before working here. The suite's rules are in
 `../../docs/code_standards.md` and `../../docs/design_choices.md`.
 

@@ -2,8 +2,8 @@
 
 One local MCP entry for every client (Claude Code, Codex), with many upstream MCP servers behind it: stdio servers
 started per session, HTTP servers with a fixed token or OAuth, whose tokens the gateway keeps fresh. Part of the
-mcp-suite workspace (`theVosCache/mcp-suite-workspace`): the design is in its `docs/plan/mcp_gateway.md`, the build
-plan in `docs/build_plan/mcp_gateway/`.
+mcp-suite workspace (`theVosCache/mcp-suite-workspace`): the design is in its `docs/gateway/plan/mcp_gateway.md`, the build
+plan in `docs/gateway/build_plan/mcp_gateway/`.
 
 Status: 0.1.1 released (2026-12-16); phases 0 to 7 of the build plan are built (the TUI is not released yet). Not
 yet in daily use: no servers are moved behind it yet.

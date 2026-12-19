@@ -15,7 +15,7 @@ use TheVosCache\McpSuite\Tui\TabbedViewer;
 use TheVosCache\McpSuite\Tui\TimingLog;
 
 /**
- * The tabs of `mcp-gateway tui`, as agreed (docs/build_plan/mcp_gateway/tui_sketch.md).
+ * The tabs of `mcp-gateway tui`, as agreed (docs/gateway/build_plan/mcp_gateway/tui_sketch.md).
  */
 final class GatewayScreen
 {
