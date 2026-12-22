@@ -203,6 +203,31 @@ it('toggles servers of a profile', function (): void {
     expect(Gateway::waitFor(fn (): bool => Gateway::client($this->home)->call('profile.list')['profiles'][0]['servers'] === ['fake', 'other'], 3))->toBeTrue();
 });
 
+it('shows how many servers a profile holds, their names only on the right', function (): void {
+    Gateway::client($this->home)->call('server.add', fakeServer($this->home));
+    Gateway::client($this->home)->call('server.add', fakeServer($this->home, 'other'));
+    Gateway::client($this->home)->call('profile.add', ['name' => 'a-long-profile-name', 'servers' => ['fake', 'other']]);
+    Gateway::client($this->home)->call('profile.add', ['name' => 'work', 'servers' => ['fake']]);
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 3);
+    $text = until($viewer, 'work');
+
+    expect($text)->toMatch('/a-long-profile-name  2 servers/')
+        ->and($text)->toMatch('/work {17}1 server\s/')
+        ->and(substr_count($text, 'other'))->toBe(1)
+        ->and($text)->toContain('[x] other');
+});
+
+it('draws a profile named with digits only', function (): void {
+    Gateway::client($this->home)->call('server.add', fakeServer($this->home));
+    Gateway::client($this->home)->call('profile.add', ['name' => '123', 'servers' => ['fake']]);
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 3);
+
+    expect(until($viewer, '123'))->toMatch('/123  1 server\s/')
+        ->and(Gateway::client($this->home)->call('profile.list')['profiles'][0]['name'])->toBe('123');
+});
+
 it('sets a secret typed hidden, and never draws its value', function (): void {
     $viewer = screen($this->home, $this->opened);
     toTab($viewer, 4);

@@ -102,7 +102,7 @@ final readonly class ConfigMethods implements Handler
     {
         $profiles = [];
         foreach ($config->profiles as $name => $servers) {
-            $profiles[] = ['name' => $name, 'servers' => $servers];
+            $profiles[] = ['name' => (string) $name, 'servers' => $servers];
         }
 
         return $profiles;
