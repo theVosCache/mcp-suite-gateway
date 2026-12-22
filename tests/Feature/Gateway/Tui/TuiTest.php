@@ -132,7 +132,10 @@ it('aligns the servers and shows the connection of each in colour', function ():
     $viewer = screen($this->home, $this->opened);
     toTab($viewer, 2);
     until($viewer, 'not connected', 10);
-    $text = until($viewer, ' tools', 10);
+    // Not just ' tools': the key hints say that too, before the check is done.
+    $server = fn (): array => $cli->call('server.list')['servers'][1];
+    $checked = Gateway::waitFor(fn (): bool => $server()['tools'] !== null, 10);
+    $text = until($viewer, "{$server()['tools']} tools", 10);
 
     $rows = array_values(array_filter(explode("\n", $text), fn (string $line): bool => str_contains($line, '●')));
     $columns = array_map(fn (string $row): int|false => mb_strpos($row, str_contains($row, 'crm') ? 'http' : 'stdio'), $rows);
@@ -143,7 +146,8 @@ it('aligns the servers and shows the connection of each in colour', function ():
         $colors[] = (fn (): mixed => $this->marker($index)->style->fg)->call($tab);
     }
 
-    expect($rows)->toHaveCount(3)
+    expect($checked)->toBeTrue()
+        ->and($rows)->toHaveCount(3)
         ->and(array_unique($columns))->toHaveCount(1)
         ->and($text)->toContain('Status   not connected')->toContain('⚠ login')
         ->and($colors)->toBe([AnsiColor::LightRed, AnsiColor::LightGreen, AnsiColor::LightYellow]);
