@@ -66,6 +66,20 @@ final readonly class GatewayConfig
         return new self([...$this->servers, $server->name => $server], $this->profiles);
     }
 
+    /** The server $from under its new name (and settings), in the same place; its profiles follow. */
+    public function withRenamedServer(string $from, ServerConfig $server): self
+    {
+        $servers = [];
+        foreach ($this->servers as $name => $existing) {
+            $servers[$name === $from ? $server->name : $name] = $name === $from ? $server : $existing;
+        }
+
+        return new self($servers, array_map(
+            fn (array $names): array => array_map(fn (string $name): string => $name === $from ? $server->name : $name, $names),
+            $this->profiles,
+        ));
+    }
+
     /** Without the server; profiles that named it no longer do (a profile left empty is removed). */
     public function withoutServer(string $name): self
     {

@@ -203,3 +203,26 @@ it('never shows a token in a log, an event or a management answer', function ():
     expect($seen)->not->toMatch('/(access|refresh)-\d+/')
         ->and($seen)->not->toContain('code-1');
 });
+
+it('keeps the login of a renamed server, but not for another address', function (): void {
+    logIn($this->home);
+    $cli = Gateway::client($this->home);
+    $crm = ['type' => 'http', 'url' => $this->oauth->url(), 'auth' => 'oauth'];
+    $cli->call('server.update', [...$crm, 'name' => 'cc', 'new_name' => 'crm']);
+    $session = new McpSession($this->home);
+    $session->initialize();
+    $session->call('gateway_use', ['profile' => 'ops']);
+    $echo = $session->call('crm__echo', ['text' => 'renamed']);
+    $kept = $cli->call('login.status', ['server' => 'crm'])['state'];
+
+    $cli->call('server.update', [...$crm, 'name' => 'crm', 'new_name' => 'other', 'url' => 'http://127.0.0.1:9/mcp']);
+    $moved = $cli->call('login.status', ['server' => 'other'])['state'];
+    $cli->call('server.update', [...$crm, 'name' => 'other']);
+    $cli->call('login.start', ['server' => 'other']);
+
+    expect($echo['content'][0]['text'])->toBe('renamed')
+        ->and($kept)->toBe('ok')
+        ->and($cli->call('login.status', ['server' => 'cc'])['state'])->toBe('needed')
+        ->and($moved)->toBe('needed')
+        ->and(fn () => $cli->call('server.update', [...$crm, 'name' => 'other', 'new_name' => 'again']))->toThrow('A login to other is running');
+});

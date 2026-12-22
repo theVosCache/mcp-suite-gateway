@@ -56,7 +56,9 @@ final readonly class ConfigMethods implements Handler
             return match ($call->method) {
                 'server.list' => ['servers' => array_values(array_map(fn (ServerConfig $server): array => self::serverWithCache($server, $this->state), $config->servers))],
                 'server.add' => $this->addServer($call, $config, false),
-                'server.update' => $this->addServer($call, $config, true),
+                'server.update' => isset($call->params['new_name']) && $call->params['new_name'] !== $call->params['name']
+                    ? $this->renameServer($call, $config)
+                    : $this->addServer($call, $config, true),
                 'server.remove' => $this->removeServer($call, $config),
                 'profile.list' => ['profiles' => self::profiles($config)],
                 'profile.add' => $this->addProfile($call, $config, false),
@@ -115,7 +117,7 @@ final readonly class ConfigMethods implements Handler
     {
         $name = $call->string('name');
         $data = $call->params;
-        unset($data['name']);
+        unset($data['name'], $data['new_name']);
         $server = ServerConfig::fromArray($name, $data);
 
         $exists = isset($config->servers[$name]);
@@ -127,6 +129,45 @@ final readonly class ConfigMethods implements Handler
         }
 
         $this->state->save($call->service, $config->withServer($server), $this->by($call));
+
+        return ['server' => self::server($server)];
+    }
+
+    /**
+     * server.update with `new_name`: the settings and the name change together; its profiles, cached tools and login
+     * follow.
+     *
+     * @return array<string, mixed>
+     */
+    private function renameServer(Call $call, GatewayConfig $config): array
+    {
+        $from = $call->string('name');
+        $to = $call->string('new_name');
+        $data = $call->params;
+        unset($data['name'], $data['new_name']);
+        $old = $config->servers[$from] ?? throw ServiceError::notFound("There is no server named {$from}.");
+        $server = ServerConfig::fromArray($to, $data);
+        if (isset($config->servers[$to])) {
+            throw ServiceError::invalid("There is a server named {$to} already.");
+        }
+        if (isset($this->state->loginLinks[$from])) {
+            throw ServiceError::invalid("A login to {$from} is running: finish it first, then rename the server.");
+        }
+
+        // A login belongs to the address it was made for: it does not go along to another one.
+        $login = $old->authKind() === 'oauth' && $server->authKind() === 'oauth' && $old->url === $server->url
+            ? $this->state->oauth->get($from)
+            : null;
+        if ($login !== null) {
+            $this->state->oauth->save($to, $login);
+        }
+        $this->state->tools->rename($from, $to);
+        $this->state->loginNeeded = array_values(array_diff($this->state->loginNeeded, [$from, $to]));
+        $this->state->save($call->service, $config->withRenamedServer($from, $server), $this->by($call));
+        if ($login !== null) {
+            $this->state->oauth->forget($from);
+        }
+        $this->state->log->write("The server {$from} was renamed to {$to} by {$this->by($call)}.");
 
         return ['server' => self::server($server)];
     }

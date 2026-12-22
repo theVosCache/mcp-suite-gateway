@@ -5,6 +5,10 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- TUI: a server can be renamed in its form; it said there was no server of the new name. Its profiles, cached tools and
+  OAuth login follow (`server.update` takes `new_name`). An open session uses the new name after `gateway_use`.
+
 ## [0.2.5] - 2026-12-22
 
 ### Changed

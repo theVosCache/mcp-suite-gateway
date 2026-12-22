@@ -81,6 +81,24 @@ it('adds a server through a form, and the change goes through the API', function
         ->and($text)->toContain('notes')->toContain('stdio');
 });
 
+it('renames a server in its form', function (): void {
+    $cli = Gateway::client($this->home);
+    $cli->call('server.add', fakeServer($this->home));
+    $cli->call('profile.add', ['name' => 'personal', 'servers' => ['fake']]);
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 2);
+    until($viewer, 'fake');
+    Keys::type($viewer, 'e');
+    Keys::type($viewer, '-dev');
+    $viewer->handle(CharKeyEvent::new('s', KeyModifiers::CONTROL));
+    $text = until($viewer, 'Saved fake-dev.');
+
+    expect($text)->toContain('Saved fake-dev.')
+        ->and($cli->call('server.list')['servers'])->toHaveCount(1)
+        ->and($cli->call('server.list')['servers'][0])->toMatchArray(['name' => 'fake-dev', 'args' => fakeServer($this->home)['args']])
+        ->and($cli->call('profile.list')['profiles'][0]['servers'])->toBe(['fake-dev']);
+});
+
 it('shows the service error under the form and keeps the form open', function (): void {
     $viewer = screen($this->home, $this->opened);
     toTab($viewer, 2);

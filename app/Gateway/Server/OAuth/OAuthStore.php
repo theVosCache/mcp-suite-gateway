@@ -38,6 +38,11 @@ final readonly class OAuthStore
         $this->secrets->set(self::PREFIX.$server, (string) json_encode($state, JSON_UNESCAPED_SLASHES));
     }
 
+    public function forget(string $server): void
+    {
+        $this->secrets->forget(self::PREFIX.$server);
+    }
+
     /**
      * @return list<string> the servers with an OAuth state
      */

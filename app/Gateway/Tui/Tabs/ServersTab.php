@@ -205,7 +205,16 @@ final class ServersTab extends ListTab
             ->text('secret', 'Secret', (string) ($server['secrets'][0] ?? ''))
             ->choice('filter', 'Tool filter', ['none' => 'none', 'only' => 'only', 'except' => 'except'], 'none')
             ->text('tools', 'Tools (comma-separated)');
-        $this->openForm($form, fn (Form $form): bool => $this->change($server === null ? 'server.add' : 'server.update', self::fromForm($form), "Saved {$form->value('name')}."));
+        $this->openForm($form, function (Form $form) use ($server): bool {
+            $values = self::fromForm($form);
+            $done = "Saved {$values['name']}.";
+            if ($server === null) {
+                return $this->change('server.add', $values, $done);
+            }
+
+            // The name in the form may be a new one: `name` says which server changes.
+            return $this->change('server.update', [...$values, 'name' => $server['name'], ...($values['name'] === $server['name'] ? [] : ['new_name' => $values['name']])], $done);
+        });
     }
 
     /**

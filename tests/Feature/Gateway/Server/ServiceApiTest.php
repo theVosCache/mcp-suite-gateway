@@ -75,6 +75,27 @@ it('refuses a server that exists already, or one that does not', function () use
         ->and(errorOf(fn () => $cli->call('server.remove', ['name' => 'nope'])))->toMatchArray(['code' => 'not_found']);
 });
 
+it('renames a server in place; its profiles and cached tools follow', function () use ($aibus): void {
+    $cli = Gateway::client($this->home);
+    $cli->call('server.add', fakeServer($this->home));
+    $cli->call('server.add', $aibus);
+    $cli->call('profile.add', ['name' => 'both', 'servers' => ['fake', 'aibus']]);
+    $cli->call('tools.refresh', ['server' => 'fake']);
+
+    $renamed = $cli->call('server.update', [...fakeServer($this->home), 'new_name' => 'fake-dev']);
+    $servers = $cli->call('server.list')['servers'];
+    $yaml = Yaml::parseFile($this->home.'/config.yaml');
+
+    expect($renamed['server']['name'])->toBe('fake-dev')
+        ->and(array_column($servers, 'name'))->toBe(['fake-dev', 'aibus'])
+        ->and($servers[0]['tool_names'])->toContain('echo')
+        ->and($yaml['profiles']['both'])->toBe(['fake-dev', 'aibus'])
+        ->and(errorOf(fn () => $cli->call('server.update', [...$aibus, 'new_name' => 'fake-dev'])))->toMatchArray(['code' => 'invalid'])
+        ->and(errorOf(fn () => $cli->call('server.update', [...$aibus, 'new_name' => 'Bad Name'])))->toMatchArray(['code' => 'invalid'])
+        ->and(errorOf(fn () => $cli->call('server.update', [...$aibus, 'name' => 'nope', 'new_name' => 'x'])))->toMatchArray(['code' => 'not_found'])
+        ->and(array_column($cli->call('server.list')['servers'], 'name'))->toBe(['fake-dev', 'aibus']);
+});
+
 it('never takes a secret value into config.yaml', function (): void {
     $cli = Gateway::client($this->home);
 

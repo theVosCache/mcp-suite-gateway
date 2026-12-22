@@ -6,6 +6,7 @@ namespace App\Gateway\Server\Cache;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use Illuminate\Support\Facades\File;
 use stdClass;
 use TheVosCache\McpSuite\Common\Support\AtomicFile;
 
@@ -61,6 +62,16 @@ final readonly class ToolCache
         AtomicFile::write($this->path($server), (string) json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), 0600);
 
         return $before === null || $before['tools_json'] !== $normalised;
+    }
+
+    /** The cache follows a renamed server; what an earlier server of the new name left goes. */
+    public function rename(string $from, string $to): void
+    {
+        if (is_file($this->path($from))) {
+            rename($this->path($from), $this->path($to));
+        } elseif (is_file($this->path($to))) {
+            File::delete($this->path($to));
+        }
     }
 
     public function count(string $server): ?int
