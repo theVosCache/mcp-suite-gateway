@@ -218,6 +218,16 @@ it('shows how many servers a profile holds, their names only on the right', func
         ->and($text)->toContain('[x] other');
 });
 
+it('draws a profile named with digits only', function (): void {
+    Gateway::client($this->home)->call('server.add', fakeServer($this->home));
+    Gateway::client($this->home)->call('profile.add', ['name' => '123', 'servers' => ['fake']]);
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 3);
+
+    expect(until($viewer, '123'))->toMatch('/123  1 server\s/')
+        ->and(Gateway::client($this->home)->call('profile.list')['profiles'][0]['name'])->toBe('123');
+});
+
 it('sets a secret typed hidden, and never draws its value', function (): void {
     $viewer = screen($this->home, $this->opened);
     toTab($viewer, 4);
