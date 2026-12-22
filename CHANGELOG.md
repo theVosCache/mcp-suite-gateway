@@ -5,7 +5,7 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.2.5] - 2026-12-22
+## [0.2.6] - 2026-12-22
 
 ### Fixed
 - TUI: a server can be renamed in its form; it said there was no server of the new name. Its profiles, cached tools and
