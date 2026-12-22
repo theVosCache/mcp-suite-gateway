@@ -5,8 +5,13 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-22
+
 ### Changed
 - TUI: the Profiles list shows how many servers a profile holds instead of their names, which are on the right.
+
+### Fixed
+- `profile.list` answers a profile's name as text, also when it is digits only.
 
 ## [0.2.4] - 2026-12-22
 
