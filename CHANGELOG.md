@@ -5,6 +5,8 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-22
+
 ### Added
 - The TUI's Servers tab shows how the last contact with each server went: green connected, yellow needs a login or
   secret, red not connected, grey not known yet; the reason and the time are on the right. Servers nothing is known of
