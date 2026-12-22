@@ -571,17 +571,23 @@ final class SessionServer implements UpstreamHandler
     }
 
     /**
-     * Work between messages: refresh the tool lists that changed (the service then tells every session using them).
+     * Work between messages: read the tool lists that changed (of an HTTP server, the service then tells every session
+     * using it), and go back to the cached list of a server that was started again.
      */
     public function tick(): void
     {
         $this->upstreams->idle();
+        foreach ($this->upstreams->dropOutdatedTools() as $server) {
+            if (in_array($server, $this->servers, true)) {
+                $this->listChanged = true;
+            }
+        }
         foreach (array_keys($this->changed) as $server) {
             unset($this->changed[$server]);
             try {
                 // The upstream said its list changed: this session hears of it; other sessions only when the cached
                 // list really differs (the service's tools.changed).
-                $this->upstreams->refresh($server);
+                $this->upstreams->toolsChanged($server);
                 if (in_array($server, $this->servers, true)) {
                     $this->listChanged = true;
                 }
@@ -602,7 +608,7 @@ final class SessionServer implements UpstreamHandler
             return;
         }
         $server = (string) ($event['data']['server'] ?? '');
-        if (! $this->upstreams->ownChange($server) && in_array($server, $this->servers, true)) {
+        if (! $this->upstreams->ownChange($server) && ! $this->upstreams->hasOwnTools($server) && in_array($server, $this->servers, true)) {
             $this->listChanged = true;
         }
     }

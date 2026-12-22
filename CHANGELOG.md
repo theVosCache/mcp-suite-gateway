@@ -5,6 +5,12 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- A stdio server that changes its tools during a session (such as togglmultitimer after `workspace_start`) changes them
+  for that session only. The changed list went to the tool cache all sessions share: a new session saw tools it could
+  not use yet, and a refresh of the cache took the tools away from the session that had them. The session goes back to
+  the cached list when the server is started again. HTTP servers keep one list for all sessions.
+
 ## [0.2.6] - 2026-12-22
 
 ### Fixed

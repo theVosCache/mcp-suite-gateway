@@ -16,7 +16,8 @@ use Throwable;
 
 /**
  * A session's upstream servers: their clients (started on the first call, one per session, never shared) and their
- * tools (from the service's cache; a server without a cache is connected once to fill it).
+ * tools (from the service's cache; a server without a cache is connected once to fill it). A stdio server that changed
+ * its tools did so for this session only: that list stays here, out of the cache every session shares.
  */
 final class Upstreams
 {
@@ -32,6 +33,9 @@ final class Upstreams
 
     /** @var array<string, int> cache writes of this worker that changed a tool list (their tools.changed events) */
     private array $ownChanges = [];
+
+    /** @var array<string, array{tools_json: string, instructions: string|null, pid: int|null}> the tools a stdio server changed to, and the process that did */
+    private array $own = [];
 
     /** @var array<string, array<string, int>> the versions that came with the configuration this worker read last */
     private array $latest = [];
@@ -75,7 +79,7 @@ final class Upstreams
      */
     public function tools(string $name): array
     {
-        $cached = $this->link->call('cache.tools', ['server' => $name]);
+        $cached = $this->own[$name] ?? $this->link->call('cache.tools', ['server' => $name]);
         if (! is_string($cached['tools_json'] ?? null)) {
             $cached = $this->refresh($name);
         }
@@ -89,6 +93,47 @@ final class Upstreams
             )),
             'instructions' => is_string($cached['instructions'] ?? null) ? $cached['instructions'] : null,
         ];
+    }
+
+    /**
+     * After the server said its tools changed. A stdio server runs for this session alone (a workspace it started, a
+     * login), so its new list is this session's; an HTTP server's goes to the cache, for every session.
+     */
+    public function toolsChanged(string $name): void
+    {
+        if ($this->server($name)?->type !== 'stdio') {
+            $this->refresh($name);
+
+            return;
+        }
+        $tools = $this->listTools($name);
+        $client = $this->client($name);
+        $this->own[$name] = ['tools_json' => self::toolsJson($tools), 'instructions' => $client->instructions(), 'pid' => $client->pid()];
+    }
+
+    /** Whether this session has its own list of the server's tools, so a change of the cached one does not concern it. */
+    public function hasOwnTools(string $name): bool
+    {
+        return isset($this->own[$name]);
+    }
+
+    /**
+     * Drops the lists whose server runs in a new process, which starts with its first tools again.
+     *
+     * @return list<string> the servers whose list was dropped
+     */
+    public function dropOutdatedTools(): array
+    {
+        $dropped = [];
+        foreach ($this->own as $name => $own) {
+            $pid = isset($this->clients[$name]) ? $this->clients[$name]->pid() : null;
+            if ($pid !== null && $pid !== $own['pid']) {
+                unset($this->own[$name]);
+                $dropped[] = $name;
+            }
+        }
+
+        return $dropped;
     }
 
     /**
@@ -107,7 +152,7 @@ final class Upstreams
             throw $exception;
         }
         $this->tellStatus($name, ConnectionState::Connected);
-        $toolsJson = (string) json_encode($tools, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $toolsJson = self::toolsJson($tools);
         $instructions = $client->instructions();
         $stored = $this->link->call('cache.store', ['server' => $name, 'tools_json' => $toolsJson, 'instructions' => $instructions]);
         $changed = (bool) ($stored['changed'] ?? false);
@@ -235,6 +280,14 @@ final class Upstreams
 
             return $this->client($name)->listTools();
         }
+    }
+
+    /**
+     * @param  list<stdClass>  $tools
+     */
+    private static function toolsJson(array $tools): string
+    {
+        return (string) json_encode($tools, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     /**

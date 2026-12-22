@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Tests\Support\FakeHttpUpstream;
 use Tests\Support\GatewayProcesses as Gateway;
 use Tests\Support\McpSession;
 
@@ -23,6 +24,15 @@ function usingPersonal(string $home, array $capabilities = []): McpSession
     return $session;
 }
 
+/** Makes the cached tools of a server differ from its real ones: only this one is left. */
+function cacheOnlyTool(string $home, string $server, string $keep = 'echo'): void
+{
+    $file = "{$home}/cache/tools/{$server}.json";
+    $data = json_decode((string) file_get_contents($file));
+    $data->tools = array_values(array_filter($data->tools, fn (stdClass $tool): bool => $tool->name === $keep));
+    file_put_contents($file, json_encode($data));
+}
+
 it('passes an upstream list_changed on, and the new tool shows in the next tools/list', function (): void {
     $session = usingPersonal($this->home);
 
@@ -34,15 +44,74 @@ it('passes an upstream list_changed on, and the new tool shows in the next tools
         ->and($names)->toContain('fake__extra');
 });
 
-it('tells the other sessions using that server too', function (): void {
+it('keeps the changed tools of a stdio server to the session it happened in', function (): void {
     $a = usingPersonal($this->home);
     $b = usingPersonal($this->home);
 
     $a->call('fake__notify');
-    $changed = $b->notification('notifications/tools/list_changed', 5);
+    $told = $a->notification('notifications/tools/list_changed', 5);
+    $other = $b->notification('notifications/tools/list_changed', 1);
+    $new = usingPersonal($this->home);
 
-    expect($changed)->not->toBeNull()
-        ->and(array_column($b->tools(), 'name'))->toContain('fake__extra');
+    expect($told)->not->toBeNull()
+        ->and($other)->toBeNull()
+        ->and(array_column($a->tools(), 'name'))->toContain('fake__extra')
+        ->and(array_column($b->tools(), 'name'))->not->toContain('fake__extra')
+        ->and(array_column($new->tools(), 'name'))->not->toContain('fake__extra');
+});
+
+it('keeps a session\'s own tools when the cached tools are refreshed', function (): void {
+    $a = usingPersonal($this->home);
+    $b = usingPersonal($this->home);
+    $a->call('fake__notify');
+    $a->notification('notifications/tools/list_changed', 5);
+    cacheOnlyTool($this->home, 'fake');
+
+    Gateway::client($this->home)->call('tools.refresh', ['server' => 'fake']);
+    $other = $b->notification('notifications/tools/list_changed', 5);
+    $told = $a->notification('notifications/tools/list_changed', 1);
+    // The fake does not know the tool, but the gateway passes the call on.
+    $answer = $a->request('tools/call', ['name' => 'fake__extra', 'arguments' => new stdClass]);
+
+    expect($other)->not->toBeNull()
+        ->and($told)->toBeNull()
+        ->and(array_column($a->tools(), 'name'))->toContain('fake__extra')
+        ->and($answer['error']['message'] ?? null)->toContain('Unknown tool');
+});
+
+it('goes back to the cached tools when a stdio server runs in a new process, and tells the session', function (): void {
+    $session = usingPersonal($this->home);
+    $session->call('fake__notify');
+    $session->notification('notifications/tools/list_changed', 5);
+
+    $session->call('fake__die');
+    $restarted = $session->text('fake__pid');
+    $told = $session->notification('notifications/tools/list_changed', 5);
+
+    expect($restarted)->toContain('fake was restarted')
+        ->and($told)->not->toBeNull()
+        ->and(array_column($session->tools(), 'name'))->not->toContain('fake__extra')->toContain('fake__echo');
+});
+
+it('shares the changed tools of an HTTP server with the other sessions', function (): void {
+    $http = new FakeHttpUpstream('right-token-1234');
+    $cli = Gateway::client($this->home);
+    $cli->call('secret.set', ['name' => 'web', 'value' => 'right-token-1234']);
+    $cli->call('server.add', ['name' => 'web', 'type' => 'http', 'url' => $http->url.'?sse=1', 'auth' => ['bearer' => 'secret:web']]);
+    $cli->call('profile.add', ['name' => 'online', 'servers' => ['web']]);
+    [$a, $b] = [new McpSession($this->home), new McpSession($this->home)];
+    foreach ([$a, $b] as $session) {
+        $session->initialize();
+        $session->call('gateway_use', ['profile' => 'online']);
+        $session->notification('notifications/tools/list_changed');
+    }
+    cacheOnlyTool($this->home, 'web', 'notify');
+
+    $a->call('web__notify');
+    $told = $b->notification('notifications/tools/list_changed', 5);
+
+    expect($told)->not->toBeNull()
+        ->and(array_column($b->tools(), 'name'))->toContain('web__echo', 'web__notify');
 });
 
 it('passes on a notification that comes while nothing is called, within a second', function (): void {
