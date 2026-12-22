@@ -39,7 +39,14 @@ final class ProfilesTab extends ListTab
 
     protected function items(): array
     {
-        return array_map(fn (array $profile): string => sprintf('%-12s %s', $profile['name'], implode(', ', $profile['servers'])), $this->data->profiles);
+        $profiles = $this->data->profiles;
+        $width = max([0, ...array_map(fn (array $profile): int => mb_strlen($profile['name']), $profiles)]);
+
+        return array_map(function (array $profile) use ($width): string {
+            $count = count($profile['servers']);
+
+            return mb_str_pad($profile['name'], $width)."  {$count} ".($count === 1 ? 'server' : 'servers');
+        }, $profiles);
     }
 
     protected function detail(): string
