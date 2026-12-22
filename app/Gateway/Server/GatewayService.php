@@ -8,6 +8,7 @@ use App\Gateway\Config\ServerConfig;
 use App\Gateway\Gateway;
 use App\Gateway\Server\Methods\CacheMethods;
 use App\Gateway\Server\Methods\ConfigMethods;
+use App\Gateway\Server\Methods\ConnectionMethods;
 use App\Gateway\Server\Methods\LoginMethods;
 use App\Gateway\Server\Methods\LogMethods;
 use App\Gateway\Server\Methods\SecretMethods;
@@ -50,7 +51,7 @@ final class GatewayService extends ServiceDefinition
     /** What the user's clients (CLI, TUI) may call; a web app the same, without setting or forgetting secrets. */
     public const array MANAGEMENT = [
         'service.stop',
-        'server.list', 'server.add', 'server.update', 'server.remove',
+        'server.list', 'server.add', 'server.update', 'server.remove', 'server.check',
         'profile.list', 'profile.add', 'profile.update', 'profile.remove',
         'session.list', 'session.close', 'tools.refresh', 'log.tail',
         'secret.set', 'secret.forget', 'secret.list',
@@ -60,7 +61,7 @@ final class GatewayService extends ServiceDefinition
     /** What a worker may call: config and cache, its session's reports, and the secrets of its servers. */
     public const array WORKER = [
         'server.list', 'profile.list', 'config.get', 'cache.tools', 'cache.store', 'refresh.failed',
-        'worker.session', 'call.log', 'upstream.log', 'upstream.restarted', 'token.get', 'token.failed',
+        'worker.session', 'call.log', 'upstream.log', 'upstream.restarted', 'upstream.status', 'token.get', 'token.failed',
         'login.start', 'login.status',
     ];
 
@@ -79,6 +80,7 @@ final class GatewayService extends ServiceDefinition
     {
         return [
             new ConfigMethods($this->state),
+            new ConnectionMethods($this->state),
             new SessionMethods($this->state),
             new CacheMethods($this->state),
             new LogMethods($this->state),
@@ -135,6 +137,7 @@ final class GatewayService extends ServiceDefinition
 
     public function stopping(Service $service): void
     {
+        $this->state->checks->stopAll();
         $this->state->sessions->stopAll();
         $this->state->secrets->wipe();
         $this->state->log->write('service stopped.');

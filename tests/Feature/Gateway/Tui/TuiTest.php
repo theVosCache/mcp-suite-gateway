@@ -3,13 +3,18 @@
 declare(strict_types=1);
 
 use App\Gateway\Tui\ApiBackend;
+use App\Gateway\Tui\GatewayData;
 use App\Gateway\Tui\GatewayScreen;
+use App\Gateway\Tui\Tabs\ServersTab;
 use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Term\KeyCode;
 use PhpTui\Term\KeyModifiers;
+use PhpTui\Tui\Color\AnsiColor;
+use Tests\Support\FakeHttpUpstream;
 use Tests\Support\FakeOAuthServer;
 use Tests\Support\GatewayProcesses as Gateway;
 use Tests\Support\McpSession;
+use TheVosCache\McpSuite\Tui\StatusMessage;
 use TheVosCache\McpSuite\Tui\TabbedViewer;
 use TheVosCache\McpSuite\Tui\Testing\Keys;
 use TheVosCache\McpSuite\Tui\Testing\Render;
@@ -117,6 +122,50 @@ it('lists the cached tools of a server', function (): void {
     $text = until($viewer, 'cached');
 
     expect($text)->toMatch('/Tools\s+\d+ cached/')->toMatch('/^.*│\s+echo\s*│?$/m')->toContain('slow')->toContain('pid');
+});
+
+it('aligns the servers and shows the connection of each in colour', function (): void {
+    $cli = Gateway::client($this->home);
+    $cli->call('server.add', ['name' => 'a-server-with-a-long-name', 'type' => 'stdio', 'command' => '/nonexistent/server']);
+    $cli->call('server.add', fakeServer($this->home));
+    $cli->call('server.add', ['name' => 'crm', 'type' => 'http', 'url' => 'http://127.0.0.1:9/mcp', 'auth' => 'oauth']);
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 2);
+    until($viewer, 'not connected', 10);
+    $text = until($viewer, ' tools', 10);
+
+    $rows = array_values(array_filter(explode("\n", $text), fn (string $line): bool => str_contains($line, '●')));
+    $columns = array_map(fn (string $row): int|false => mb_strpos($row, str_contains($row, 'crm') ? 'http' : 'stdio'), $rows);
+    $colors = [];
+    $tab = new ServersTab($data = new GatewayData(new ApiBackend(Gateway::client($this->home, 'tui')), new StatusMessage));
+    $data->tick();
+    foreach (array_keys($data->servers) as $index) {
+        $colors[] = (fn (): mixed => $this->marker($index)->style->fg)->call($tab);
+    }
+
+    expect($rows)->toHaveCount(3)
+        ->and(array_unique($columns))->toHaveCount(1)
+        ->and($text)->toContain('Status   not connected')->toContain('⚠ login')
+        ->and($colors)->toBe([AnsiColor::LightRed, AnsiColor::LightGreen, AnsiColor::LightYellow]);
+});
+
+it('checks servers only when the Servers tab is shown, and follows a secret set elsewhere', function (): void {
+    $http = new FakeHttpUpstream('right-token-1234');
+    $cli = Gateway::client($this->home);
+    $cli->call('server.add', ['name' => 'web', 'type' => 'http', 'url' => $http->url, 'auth' => ['bearer' => 'secret:web-token']]);
+    $viewer = screen($this->home, $this->opened);
+    until($viewer, '1 http');
+    until($viewer, 'never there', 0.3);
+    $unseen = $cli->call('server.list')['servers'][0]['connection'];
+
+    toTab($viewer, 2);
+    $missing = until($viewer, 'needs a login or secret', 10);
+    $cli->call('secret.set', ['name' => 'web-token', 'value' => 'right-token-1234']);
+    $after = until($viewer, 'Status   connected', 10);
+
+    expect($unseen)->toBeNull()
+        ->and($missing)->toContain('needs a login or secret')
+        ->and($after)->toContain('Status   connected');
 });
 
 it('closes a session after asking', function (): void {

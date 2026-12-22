@@ -6,9 +6,12 @@ namespace App\Gateway\Mcp\Upstream;
 
 use App\Gateway\Config\GatewayConfig;
 use App\Gateway\Config\ServerConfig;
+use App\Gateway\ConnectionState;
 use App\Gateway\Mcp\Session\ServiceLink;
+use Laravel\Mcp\Client\Exceptions\AuthorizationRequiredException;
 use RuntimeException;
 use stdClass;
+use TheVosCache\McpSuite\Service\Server\ServiceError;
 use Throwable;
 
 /**
@@ -30,6 +33,12 @@ final class Upstreams
     /** @var array<string, int> cache writes of this worker that changed a tool list (their tools.changed events) */
     private array $ownChanges = [];
 
+    /** @var array<string, array<string, int>> the versions that came with the configuration this worker read last */
+    private array $latest = [];
+
+    /** @var array<string, array<string, int>> the versions each client was made with (it keeps its configuration) */
+    private array $versions = [];
+
     public function __construct(private readonly ServiceLink $link, private readonly UpstreamFactory $factory) {}
 
     /** Who gets the upstreams' notifications and requests (the session's server). */
@@ -42,7 +51,8 @@ final class Upstreams
     public function reload(): GatewayConfig
     {
         $data = $this->link->call('config.get');
-        unset($data['problem']);
+        $this->latest = is_array($data['versions'] ?? null) ? $data['versions'] : [];
+        unset($data['problem'], $data['versions']);
 
         return $this->config = GatewayConfig::fromArray($data);
     }
@@ -88,8 +98,16 @@ final class Upstreams
      */
     public function refresh(string $name): array
     {
-        $client = $this->client($name);
-        $toolsJson = (string) json_encode($client->listTools(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        try {
+            $tools = $this->listTools($name);
+            $client = $this->client($name);
+        } catch (Throwable $exception) {
+            $this->failed($name, $exception);
+
+            throw $exception;
+        }
+        $this->tellStatus($name, ConnectionState::Connected);
+        $toolsJson = (string) json_encode($tools, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $instructions = $client->instructions();
         $stored = $this->link->call('cache.store', ['server' => $name, 'tools_json' => $toolsJson, 'instructions' => $instructions]);
         $changed = (bool) ($stored['changed'] ?? false);
@@ -120,8 +138,11 @@ final class Upstreams
             return $this->clients[$name];
         }
         $server = $this->server($name) ?? throw new RuntimeException("There is no server named {$name}.");
+        if (isset($this->latest[$name])) {
+            $this->versions[$name] = $this->latest[$name];
+        }
         $client = $this->factory->make($server, $this->handler, function (string $server): array {
-            $answer = $this->link->call('token.get', ['server' => $server]);
+            $answer = $this->auth('token.get', $server);
 
             return [
                 'token' => is_string($answer['token'] ?? null) ? $answer['token'] : null,
@@ -130,8 +151,90 @@ final class Upstreams
             ];
         });
         $client->connect();
+        $this->tellStatus($name, ConnectionState::Connected);
 
         return $this->clients[$name] = $client;
+    }
+
+    /** Tells the service that a contact with the server failed: it wants a login or secret, or it is not there. */
+    public function failed(string $name, Throwable $exception): void
+    {
+        $server = $this->server($name);
+        [$state, $message] = match (true) {
+            $exception instanceof AuthorizationRequiredException => [ConnectionState::Login, $server instanceof ServerConfig ? self::refused($server) : $exception->getMessage()],
+            // token.get and token.failed: a login is needed, or a secret is not set (or cannot be read).
+            $exception instanceof ServiceError => [in_array($exception->errorCode, ['login_needed', ServiceError::NOT_FOUND, ServiceError::INVALID], true) ? ConnectionState::Login : ConnectionState::Failed, $exception->getMessage()],
+            // Without what the server wrote to stderr: it may hold a secret, and every client can read the status.
+            default => [ConnectionState::Failed, "{$name} could not be reached: ".explode(' stderr: ', $exception->getMessage(), 2)[0]],
+        };
+        $this->tellStatus($name, $state, $message);
+    }
+
+    /** After a 401 with a token that looked valid: the service refreshes it. */
+    public function tokenFailed(string $name): void
+    {
+        $this->auth('token.failed', $name);
+    }
+
+    /**
+     * Asks the service for a server's secrets; the answer, and a refusal, say which version they are.
+     *
+     * @return array<string, mixed>
+     */
+    private function auth(string $method, string $name): array
+    {
+        $version = null;
+        try {
+            $answer = $this->link->call($method, ['server' => $name]);
+            $version = $answer['version'] ?? null;
+
+            return $answer;
+        } catch (ServiceError $error) {
+            $version = $error->data['version'] ?? null;
+
+            throw $error;
+        } finally {
+            if (is_array($version) && is_int($version['auth'] ?? null)) {
+                $this->versions[$name] = [...$this->version($name) ?? [], 'auth' => $version['auth']];
+            }
+        }
+    }
+
+    /**
+     * @return array<string, int>|null with what configuration and secrets this worker reaches the server
+     */
+    public function version(string $name): ?array
+    {
+        return $this->versions[$name] ?? $this->latest[$name] ?? null;
+    }
+
+    private function tellStatus(string $name, ConnectionState $state, ?string $message = null): void
+    {
+        $this->link->tell('upstream.status', ['server' => $name, 'state' => $state->value, 'message' => $message, 'version' => $this->version($name)]);
+    }
+
+    /** What to do after a 401. */
+    public static function refused(ServerConfig $server): string
+    {
+        return $server->authKind() === 'oauth'
+            ? "{$server->name} needs a login: run `mcp-gateway login {$server->name}`."
+            : "{$server->name} refused the token: set it again with `mcp-gateway secret:set ".($server->secretNames()[0] ?? $server->name).'`.';
+    }
+
+    /**
+     * @return list<stdClass>
+     */
+    private function listTools(string $name): array
+    {
+        try {
+            return $this->client($name)->listTools();
+        } catch (AuthorizationRequiredException $exception) {
+            throw_if($this->server($name)?->authKind() !== 'oauth', $exception);
+            // A 401 with a token that looked valid: one refresh, one retry.
+            $this->tokenFailed($name);
+
+            return $this->client($name)->listTools();
+        }
     }
 
     /**

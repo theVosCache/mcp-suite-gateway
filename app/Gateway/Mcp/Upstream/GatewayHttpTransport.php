@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Gateway\Mcp\Upstream;
 
 use Closure;
+use Laravel\Mcp\Client\Exceptions\TimeoutException;
 use Laravel\Mcp\Client\Transport\HttpTransport;
+use Laravel\Mcp\Exceptions\ClientException;
 
 /**
  * laravel/mcp's HTTP transport with the auth asked for on every request: the bearer token and header values come
@@ -33,6 +35,24 @@ final class GatewayHttpTransport extends HttpTransport
     public function onServerRequest(Closure $handler): void
     {
         $this->onServerRequest = $handler;
+    }
+
+    /**
+     * laravel/mcp reports a timeout as any other failed request; the session tells them apart (a slow tool does not
+     * mean the server is gone).
+     *
+     * @param  array<string, string>  $headers
+     */
+    public function send(string $message, array $headers = []): void
+    {
+        $started = microtime(true);
+        try {
+            parent::send($message, $headers);
+        } catch (ClientException $exception) {
+            throw_if($this->timeoutSeconds > 0 && microtime(true) - $started >= $this->timeoutSeconds, TimeoutException::class, 'Timed out while waiting for server response.', 0, $exception);
+
+            throw $exception;
+        }
     }
 
     protected function queueSseEvent(string $data): void

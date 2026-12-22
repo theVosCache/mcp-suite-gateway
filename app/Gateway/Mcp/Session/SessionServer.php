@@ -6,6 +6,7 @@ namespace App\Gateway\Mcp\Session;
 
 use App\Gateway\Config\ServerConfig;
 use App\Gateway\Mcp\Upstream\UpstreamError;
+use App\Gateway\Mcp\Upstream\UpstreamFactory;
 use App\Gateway\Mcp\Upstream\UpstreamHandler;
 use App\Gateway\Mcp\Upstream\Upstreams;
 use Closure;
@@ -310,6 +311,7 @@ final class SessionServer implements UpstreamHandler
         $wasConnected = $this->upstreams->isConnected($server);
         $started = microtime(true);
         $ok = false;
+        $answered = false;
         $request = ['name' => $tool, 'arguments' => $arguments];
         if ($this->progressToken !== null) {
             $request['_meta'] = (object) ['progressToken' => $this->progressToken];
@@ -320,9 +322,10 @@ final class SessionServer implements UpstreamHandler
             } catch (AuthorizationRequiredException $exception) {
                 throw_if($config->authKind() !== 'oauth', $exception);
                 // A 401 with a token that looked valid: one refresh, one retry.
-                $this->link->call('token.failed', ['server' => $server]);
+                $this->upstreams->tokenFailed($server);
                 $result = $this->upstreams->client($server)->request('tools/call', $request);
             }
+            $answered = true;
             $ok = ($result->isError ?? false) !== true;
             if ($this->upstreams->restarted($server)) {
                 $this->link->tell('upstream.restarted', ['server' => $server]);
@@ -332,18 +335,28 @@ final class SessionServer implements UpstreamHandler
 
             return $result;
         } catch (JsonRpcException $exception) {
+            $answered = $this->upstreams->isConnected($server);
             throw new UpstreamError($exception->getMessage(), $exception->getCode());
-        } catch (TimeoutException) {
+        } catch (TimeoutException $exception) {
             $this->upstreams->restarted($server);
-            $seconds = rtrim(rtrim(number_format($config->timeout ?? 0, 1, '.', ''), '0'), '.');
+            // One slow tool does not mean the server is gone; no answer to the connect itself does.
+            if (! $this->upstreams->isConnected($server)) {
+                $this->upstreams->failed($server, $exception);
+            }
+            $seconds = rtrim(rtrim(number_format($config->timeout ?? ($config->type === 'http' ? UpstreamFactory::HTTP_TIMEOUT : 0), 1, '.', ''), '0'), '.');
+
+            if ($config->type === 'http') {
+                return self::failure("{$server} did not answer within {$seconds} s; the call was stopped.");
+            }
 
             return self::failure("{$server} did not answer within {$seconds} s; the call was stopped, and {$server} starts again on the next call, without what it kept in memory.");
         } catch (Throwable $exception) {
             $this->upstreams->restarted($server);
+            $this->upstreams->failed($server, $exception);
 
             return self::failure(self::why($config, $exception));
         } finally {
-            $this->link->tell('call.log', ['server' => $server, 'tool' => $tool, 'ok' => $ok, 'duration_ms' => (int) round((microtime(true) - $started) * 1000)]);
+            $this->link->tell('call.log', ['server' => $server, 'tool' => $tool, 'ok' => $ok, 'answered' => $answered, 'version' => $this->upstreams->version($server), 'duration_ms' => (int) round((microtime(true) - $started) * 1000)]);
             if ($wasConnected !== $this->upstreams->isConnected($server)) {
                 $this->report();
             }
@@ -485,11 +498,7 @@ final class SessionServer implements UpstreamHandler
             return $exception->getMessage();
         }
         if ($exception instanceof AuthorizationRequiredException) {
-            $secrets = $server->secretNames();
-
-            return $server->authKind() === 'oauth'
-                ? "{$name} needs a login: run `mcp-gateway login {$name}`."
-                : "{$name} refused the token: set it again with `mcp-gateway secret:set ".($secrets[0] ?? $name).'`.';
+            return Upstreams::refused($server);
         }
         if ($server->type === 'http') {
             return "{$name} could not be reached: {$exception->getMessage()}";

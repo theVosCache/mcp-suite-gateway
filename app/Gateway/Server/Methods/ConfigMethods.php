@@ -7,6 +7,7 @@ namespace App\Gateway\Server\Methods;
 use App\Gateway\Config\ConfigProblem;
 use App\Gateway\Config\GatewayConfig;
 use App\Gateway\Config\ServerConfig;
+use App\Gateway\ConnectionState;
 use App\Gateway\Server\ServiceState;
 use TheVosCache\McpSuite\Service\Server\Call;
 use TheVosCache\McpSuite\Service\Server\Handler;
@@ -26,12 +27,16 @@ final readonly class ConfigMethods implements Handler
     public static function serverWithCache(ServerConfig $server, ServiceState $state): array
     {
         $cached = $state->tools->get($server->name);
+        $login = $server->authKind() === 'oauth' ? $state->tokens->status($server->name)['state'] : null;
 
         return [
             ...self::server($server),
             'tools' => $cached === null ? null : count($cached['names']),
             'tool_names' => $cached['names'] ?? null,
-            'login' => $server->authKind() === 'oauth' ? $state->tokens->status($server->name)['state'] : null,
+            'login' => $login,
+            'connection' => $login === 'needed'
+                ? ['state' => ConnectionState::Login->value, 'message' => "{$server->name} needs a login.", 'at' => null]
+                : $state->connections->get($server->name),
         ];
     }
 
@@ -86,6 +91,7 @@ final readonly class ConfigMethods implements Handler
             'login' => null,
             'tools' => null,
             'tool_names' => null,
+            'connection' => null,
         ];
     }
 

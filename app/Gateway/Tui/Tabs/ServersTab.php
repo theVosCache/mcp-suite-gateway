@@ -4,13 +4,26 @@ declare(strict_types=1);
 
 namespace App\Gateway\Tui\Tabs;
 
+use App\Gateway\ConnectionState;
+use PhpTui\Tui\Color\AnsiColor;
+use PhpTui\Tui\Style\Style;
+use PhpTui\Tui\Text\Span;
+use PhpTui\Tui\Widget\Widget;
 use TheVosCache\McpSuite\Tui\Form;
+use TheVosCache\McpSuite\Tui\TickResult;
 
 /**
  * The upstream servers: add, change, remove, refresh tools, log in and out.
  */
 final class ServersTab extends ListTab
 {
+    /** How often, at most, a screen where nothing happens is drawn again to see whether this tab is on it. */
+    private const float LOOK_SECONDS = 5.0;
+
+    private bool $shown = false;
+
+    private float $nextLook = 0.0;
+
     public function title(): string
     {
         return 'Servers';
@@ -31,15 +44,103 @@ final class ServersTab extends ListTab
         return 'No servers yet: a adds one.';
     }
 
+    protected function listWidth(): int
+    {
+        return 50;
+    }
+
     protected function items(): array
     {
-        return array_map(fn (array $server): string => sprintf(
-            '%-12s %-5s %-7s %s',
-            $server['name'],
-            $server['type'],
-            $server['auth'] === 'none' ? '' : $server['auth'],
-            ($server['login'] ?? null) === 'needed' ? '⚠ login' : ($server['tools'] === null ? '' : "{$server['tools']} tools"),
-        ), $this->data->servers);
+        $servers = $this->data->servers;
+        $auth = fn (array $server): string => $server['auth'] === 'none' ? '' : (string) $server['auth'];
+        $name = max([0, ...array_map(fn (array $server): int => mb_strlen((string) $server['name']), $servers)]);
+        $authWidth = max([0, ...array_map(fn (array $server): int => mb_strlen($auth($server)), $servers)]);
+
+        return array_map(fn (array $server): string => implode('  ', [
+            mb_str_pad((string) $server['name'], $name),
+            sprintf('%-5s', $server['type']),
+            mb_str_pad($auth($server), $authWidth),
+            match (true) {
+                self::state($server) === 'login' => '⚠ login',
+                $server['tools'] === null => '',
+                default => sprintf('%3d tools', $server['tools']),
+            },
+        ]), $servers);
+    }
+
+    /** Red: not connected; yellow: there, but it needs a login or secret; green: connected; grey: not known (yet). */
+    protected function marker(int $index): Span
+    {
+        $color = match (self::state($this->data->servers[$index] ?? [])) {
+            'connected' => AnsiColor::LightGreen,
+            'login' => AnsiColor::LightYellow,
+            'failed' => AnsiColor::LightRed,
+            default => AnsiColor::DarkGray,
+        };
+
+        return Span::styled('●', Style::default()->fg($color));
+    }
+
+    /** Only the tab on screen is built, while every tab ticks: so this says the user looks at the servers. */
+    public function build(): Widget
+    {
+        $this->shown = true;
+
+        return parent::build();
+    }
+
+    /** While the user looks: servers nothing is known of are tried, and now and then those that were not there. */
+    public function tick(): TickResult
+    {
+        $result = parent::tick();
+        $due = array_filter($this->data->servers, self::isDue(...)) !== [];
+        if ($due && $this->shown) {
+            $this->data->checkServers();
+        } elseif ($due && microtime(true) >= $this->nextLook) {
+            // Nothing is drawn while nothing happens: draw once, and the next tick knows whether this tab is shown.
+            $this->nextLook = microtime(true) + self::LOOK_SECONDS;
+            $result = TickResult::Redraw;
+        }
+        $this->shown = false;
+
+        return $result;
+    }
+
+    /**
+     * @param  array<string, mixed>  $server
+     */
+    private static function isDue(array $server): bool
+    {
+        return match (self::state($server)) {
+            null => true,
+            'failed' => time() - (int) strtotime((string) $server['connection']['at']) >= ConnectionState::RETRY_SECONDS,
+            default => false,
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $server
+     */
+    private static function state(array $server): ?string
+    {
+        return $server['connection']['state'] ?? null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $server
+     */
+    private static function status(array $server): string
+    {
+        $at = isset($server['connection']['at']) ? ' ('.substr((string) $server['connection']['at'], 11, 8).')' : '';
+        $message = isset($server['connection']['message']) ? "\n{$server['connection']['message']}" : '';
+
+        return match (self::state($server)) {
+            'connected' => "connected{$at}",
+            'login' => "needs a login or secret{$at}{$message}",
+            'failed' => "not connected{$at}{$message}",
+            'checking' => 'checking…',
+            default => 'not checked yet',
+        };
     }
 
     protected function detail(): string
@@ -47,6 +148,7 @@ final class ServersTab extends ListTab
         $server = $this->current();
 
         $lines = array_filter([
+            'Status   '.self::status($server),
             "Type     {$server['type']}",
             $server['type'] === 'stdio' ? 'Runs     '.trim($server['command'].' '.implode(' ', $server['args'])) : "URL      {$server['url']}",
             'Auth     '.$server['auth'].($server['auth'] === 'oauth' ? ': '.($server['login'] ?? '?') : ''),

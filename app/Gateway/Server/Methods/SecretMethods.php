@@ -37,7 +37,7 @@ final readonly class SecretMethods implements Handler
                     $this->state->secrets->list(),
                     fn (array $secret): bool => ! str_starts_with($secret['name'], OAuthStore::PREFIX),
                 ))],
-                'token.get' => $this->token($call),
+                'token.get' => $this->state->withAuthVersion($call->string('server'), fn (): array => $this->token($call)),
                 default => throw ServiceError::notFound("No method {$call->method}."),
             };
         } catch (SecretProblem $problem) {
@@ -59,6 +59,7 @@ final readonly class SecretMethods implements Handler
             throw ServiceError::invalid('secret.set needs a value.');
         }
         $this->state->secrets->set($name, $value);
+        $this->forgetConnections($call, $name);
         $this->state->log->write("The secret {$name} was set by {$this->by($call)}.");
 
         return ['name' => $name, 'set' => true];
@@ -73,6 +74,7 @@ final readonly class SecretMethods implements Handler
         if (! $this->state->secrets->forget($name)) {
             throw ServiceError::notFound("There is no secret named {$name}.");
         }
+        $this->forgetConnections($call, $name);
         $this->state->log->write("The secret {$name} was forgotten by {$this->by($call)}.");
 
         return ['name' => $name, 'forgotten' => true];
@@ -115,6 +117,16 @@ final readonly class SecretMethods implements Handler
         }
 
         return ['token' => $token, 'headers' => $headers, 'env' => $env, 'expires_at' => null];
+    }
+
+    /** The servers that use this secret answer differently from now on. */
+    private function forgetConnections(Call $call, string $secret): void
+    {
+        foreach ($this->state->config($call->service)->servers as $server) {
+            if (in_array($secret, $server->secretNames(), true)) {
+                $this->state->authChanged($call->service, $server->name);
+            }
+        }
     }
 
     private function resolve(string $reference): string

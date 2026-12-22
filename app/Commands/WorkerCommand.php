@@ -64,6 +64,12 @@ final class WorkerCommand extends Command
     {
         try {
             $upstreams->reload();
+            if ($upstreams->server($server)?->type === 'stdio' && function_exists('pcntl_async_signals')) {
+                // Exit, not just die: the upstream process is then stopped too. Not for HTTP: there is no process,
+                // and PHP would run this only after the request that hangs.
+                pcntl_async_signals(true);
+                pcntl_signal(SIGTERM, fn () => exit(self::FAILURE));
+            }
             $upstreams->refresh($server);
         } catch (Throwable $exception) {
             $link->tell('refresh.failed', ['server' => $server, 'message' => "{$server} could not be reached: {$exception->getMessage()}"]);

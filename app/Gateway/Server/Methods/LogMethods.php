@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Gateway\Server\Methods;
 
+use App\Gateway\ConnectionState;
 use App\Gateway\Server\Logs\Tail;
 use App\Gateway\Server\ServiceState;
 use App\Gateway\Server\SessionRecord;
@@ -55,6 +56,9 @@ final readonly class LogMethods implements Handler
         $this->state->calls->write($entry);
         if ($session instanceof SessionRecord) {
             $session->lastCallAt = $entry['at'];
+        }
+        if (($call->params['answered'] ?? false) === true) {
+            $this->state->reported($call, ConnectionState::Connected);
         }
         $call->service->emit('call', $entry);
 

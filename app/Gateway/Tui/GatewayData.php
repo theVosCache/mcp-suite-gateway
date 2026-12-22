@@ -46,6 +46,7 @@ final class GatewayData
         'upstream.disconnected' => ['sessions'],
         'upstream.restarted' => ['sessions', 'gateway'],
         'tools.changed' => ['servers'],
+        'server.status' => ['servers'],
         'call' => ['sessions', 'calls'],
         'token.refreshed' => ['servers', 'refresh', 'status'],
         'login.needed' => ['servers', 'status', 'refresh', 'gateway'],
@@ -111,6 +112,17 @@ final class GatewayData
         $this->dirty['secrets'] = true;
 
         return $answer;
+    }
+
+    /** Has the service try the servers it knows nothing of yet; the results come as events. */
+    public function checkServers(): void
+    {
+        try {
+            $this->backend->call('server.check');
+            $this->dirty['servers'] = true;
+        } catch (Throwable) {
+            // an older service has no check: the servers stay "not checked"
+        }
     }
 
     public function openBrowser(string $link): void

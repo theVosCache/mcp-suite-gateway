@@ -5,6 +5,17 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- The TUI's Servers tab shows how the last contact with each server went: green connected, yellow needs a login or
+  secret, red not connected, grey not known yet; the reason and the time are on the right. Servers nothing is known of
+  are checked while the tab is shown, and those that were not there again after a minute (`server.check`, the results as
+  `server.status` events). A check is stopped after 30 s. `server.list` answers it as `connection`.
+
+### Changed
+- TUI: the columns of the server list line up, also with long names.
+- A call to an HTTP server that takes too long says so, instead of that the server could not be reached.
+- `tools.refresh` refreshes the OAuth token once after a 401, as a call does.
+
 ## [0.2.3] - 2026-12-19
 
 ### Added

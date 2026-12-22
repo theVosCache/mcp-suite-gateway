@@ -12,6 +12,7 @@ use PhpTui\Term\KeyCode;
 use PhpTui\Tui\Extension\Core\Widget\GridWidget;
 use PhpTui\Tui\Extension\Core\Widget\ParagraphWidget;
 use PhpTui\Tui\Layout\Constraint;
+use PhpTui\Tui\Style\Style;
 use PhpTui\Tui\Text\Line;
 use PhpTui\Tui\Text\Span;
 use PhpTui\Tui\Widget\Direction;
@@ -62,6 +63,12 @@ abstract class ListTab implements Tab
     protected function empty(): string
     {
         return 'Nothing here yet.';
+    }
+
+    /** A sign in front of an entry that keeps its own colour, also when the entry is chosen. */
+    protected function marker(int $index): ?Span
+    {
+        return null;
     }
 
     /** How much of the width the list takes, in percent; the chosen item gets the rest. */
@@ -168,9 +175,7 @@ abstract class ListTab implements Tab
         $lines = $items === []
             ? [Line::fromSpan(Span::styled($this->empty(), Theme::muted()))]
             : array_merge(...array_map(fn (string $item, int $index): array => array_map(
-                fn (string $line, int $row): Line => $index === $this->selected
-                    ? Line::fromSpan(Span::styled(($row === 0 ? '> ' : '  ').$line, Theme::highlight()))
-                    : Line::fromString('  '.$line),
+                fn (string $line, int $row): Line => $this->line($line, $index, $row),
                 explode("\n", $item),
                 array_keys(explode("\n", $item)),
             ), $items, array_keys($items)));
@@ -186,6 +191,19 @@ abstract class ListTab implements Tab
         return $this->question === null
             ? $main
             : Theme::overlay($main, $this->question['title'], $this->question['text']."\n\n".Theme::confirmButtons($this->answer, $this->question['label']));
+    }
+
+    private function line(string $line, int $index, int $row): Line
+    {
+        $chosen = $index === $this->selected;
+        $start = $chosen && $row === 0 ? '> ' : '  ';
+        $marker = $this->marker($index);
+        $style = $chosen ? Theme::highlight() : Style::default();
+        if (! $marker instanceof Span) {
+            return Line::fromSpan(Span::styled($start.$line, $style));
+        }
+
+        return Line::fromSpans(Span::styled($start, $style), $row === 0 ? $marker : Span::fromString(' '), Span::fromString(' '), Span::styled($line, $style));
     }
 
     public function isEditing(): bool

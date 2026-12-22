@@ -42,7 +42,7 @@ final class LoginMethods implements Handler
             'login.start' => $this->start($call),
             'login.status' => $this->status($call->string('server')),
             'logout' => $this->logout($call),
-            'token.failed' => $this->failed($call),
+            'token.failed' => $this->state->withAuthVersion($call->string('server'), fn (): array => $this->failed($call)),
             default => throw ServiceError::notFound("No method {$call->method}."),
         };
     }
@@ -142,6 +142,7 @@ final class LoginMethods implements Handler
         if ($failure === null) {
             $this->state->log->write("Logged in to {$server}.");
             $this->state->loginNeeded = array_values(array_diff($this->state->loginNeeded, [$server]));
+            $this->state->authChanged($service, $server);
             $service->emit('login.done', ['server' => $server]);
 
             return;
@@ -157,6 +158,7 @@ final class LoginMethods implements Handler
     {
         $server = $this->oauthServer($call);
         $this->state->tokens->logout($server->name);
+        $this->state->authChanged($call->service, $server->name);
         $this->state->log->write("Logged out of {$server->name}.");
 
         return ['server' => $server->name, 'logged_out' => true];

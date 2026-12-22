@@ -30,16 +30,27 @@ final class CacheMethods implements Handler
     public function handle(Call $call): array|Deferred
     {
         return match ($call->method) {
-            'config.get' => [
-                ...$this->state->config($call->service)->toArray(),
-                'problem' => $this->state->config->problem(),
-            ],
+            'config.get' => $this->config($call),
             'cache.tools' => $this->state->tools->get($call->string('server')) ?? ['tools_json' => null, 'names' => null, 'instructions' => null, 'cached_at' => null],
             'cache.store' => $this->store($call),
             'refresh.failed' => $this->failed($call),
             'tools.refresh' => $this->refresh($call),
             default => throw ServiceError::notFound("No method {$call->method}."),
         };
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function config(Call $call): array
+    {
+        $config = $this->state->config($call->service);
+
+        return [
+            ...$config->toArray(),
+            'problem' => $this->state->config->problem(),
+            'versions' => array_map(fn (ServerConfig $server): array => $this->state->connections->version($server->name), $config->servers),
+        ];
     }
 
     /**
