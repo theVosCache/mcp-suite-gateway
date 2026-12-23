@@ -6,6 +6,8 @@ namespace App\Gateway\Tui\Tabs;
 
 use App\Gateway\Tui\GatewayData;
 use PhpTui\Term\Event\CharKeyEvent;
+use PhpTui\Tui\Extension\Core\Widget\Buffer\BufferContext;
+use PhpTui\Tui\Extension\Core\Widget\BufferWidget;
 use PhpTui\Tui\Extension\Core\Widget\GridWidget;
 use PhpTui\Tui\Layout\Constraint;
 use PhpTui\Tui\Widget\Direction;
@@ -49,7 +51,6 @@ final class OverviewTab implements Tab
         ]);
 
         $needs = array_map(fn (array $login): string => "{$login['server']} needs a login            [l] log in", $status['logins_needed'] ?? []);
-        $recent = array_slice(array_reverse($this->data->logs['calls']), 0, 8);
 
         return GridWidget::default()
             ->direction(Direction::Vertical)
@@ -57,8 +58,19 @@ final class OverviewTab implements Tab
             ->widgets(
                 Theme::pane('mcp-gateway '.($status['version'] ?? ''), Theme::text($summary)),
                 Theme::pane('Needs you', Theme::text($needs === [] ? 'Nothing.' : implode("\n", $needs), $needs === [] ? Theme::muted() : Theme::notice())),
-                Theme::pane('Recent calls', Theme::text($recent === [] ? 'No calls yet.' : implode("\n", array_map(LogsTab::call(...), $recent)))),
+                Theme::pane('Recent calls', $this->recentCalls()),
             );
+    }
+
+    /** The newest calls, as many as the pane has lines. */
+    private function recentCalls(): Widget
+    {
+        $calls = $this->data->logs['calls'];
+
+        return BufferWidget::new(function (BufferContext $context) use ($calls): void {
+            $recent = array_slice(array_reverse($calls), 0, $context->area->height);
+            $context->draw(Theme::text($recent === [] ? 'No calls yet.' : implode("\n", array_map(LogsTab::call(...), $recent))));
+        });
     }
 
     public function handle(object $event): void
