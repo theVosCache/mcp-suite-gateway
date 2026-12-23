@@ -5,6 +5,8 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.8] - 2026-12-23
+
 ### Fixed
 - TUI: "Recent calls" on the Overview tab fills its pane; it stopped at 8 calls, also on a tall screen.
 
