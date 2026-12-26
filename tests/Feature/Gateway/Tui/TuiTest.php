@@ -129,7 +129,30 @@ it('shows a session within a second, and its calls as they run', function (): vo
 
     expect($shown)->toContain('claude-code')
         ->and($took)->toBeLessThan(1.0)
-        ->and($calls)->toContain('personal')->toMatch('/fake\s+echo\s+ok/');
+        ->and($calls)->toContain('personal')->toMatch('/✓ fake\s+echo\s+\d+ ms · just now/u');
+});
+
+it('shows on the overview that a session works, and when it is done', function (): void {
+    Gateway::client($this->home)->call('server.add', fakeServer($this->home));
+    Gateway::client($this->home)->call('profile.add', ['name' => 'personal', 'servers' => ['fake']]);
+    $session = new McpSession($this->home);
+    $session->initialize();
+    $session->call('gateway_use', ['profile' => 'personal', 'session_name' => 'Orders']);
+    $viewer = screen($this->home, $this->opened);
+    until($viewer, 'Orders');
+
+    $session->send(['jsonrpc' => '2.0', 'id' => 900, 'method' => 'tools/call', 'params' => ['name' => 'fake__slow', 'arguments' => ['seconds' => 2]]]);
+    for ($look = 0; $look < 10; $look++) {
+        $session->isRunning(); // Symfony writes the input only while it looks at the process
+        usleep(5_000);
+    }
+    $working = until($viewer, '● Working');
+    $counting = until($viewer, '0:01');
+    $done = until($viewer, '○ Idle');
+
+    expect($working)->toMatch('/● fake +slow +0:0\d/u')
+        ->and($counting)->toContain('0:01')
+        ->and($done)->toMatch('/✓ fake +slow +just now/u');
 });
 
 it('shows a new name within a second', function (): void {
@@ -143,7 +166,7 @@ it('shows a new name within a second', function (): void {
     $renamed = microtime(true);
     $text = until($viewer, 'Invoices');
 
-    expect($text)->toContain('Invoices')->not->toContain(' · s-')
+    expect($text)->toContain('╭> Invoices')->not->toContain('no name yet')
         ->and(microtime(true) - $renamed)->toBeLessThan(1.0);
 });
 

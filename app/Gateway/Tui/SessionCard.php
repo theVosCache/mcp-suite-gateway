@@ -95,7 +95,7 @@ final class SessionCard
      * @param  array<string, mixed>  $session
      * @return list<Line>
      */
-    public static function calls(array $session, int $width, int $count, int $now): array
+    public static function calls(array $session, int $width, int $count, int $now, bool $durations = false): array
     {
         $running = $session['running'] ?? null;
         $calls = array_slice([...(is_array($running) ? [$running] : []), ...($session['recent_calls'] ?? [])], 0, max(0, $count));
@@ -104,17 +104,20 @@ final class SessionCard
         }
         $serverWidth = min(intdiv($width, 3), max(array_map(fn (array $call): int => mb_strwidth((string) $call['server']), $calls)));
 
-        return array_values(array_map(function (array $call) use ($width, $serverWidth, $now): Line {
+        return array_values(array_map(function (array $call) use ($width, $serverWidth, $now, $durations): Line {
             [$mark, $style] = match ($call['ok'] ?? null) {
                 null => ['●', self::stateStyle(true)],
                 true => ['✓', Style::default()->fg(AnsiColor::Green)],
                 default => ['✗', Theme::danger()],
             };
             $at = (string) $call['at'];
+            $time = isset($call['ok'])
+                ? ($durations ? "{$call['duration_ms']} ms · " : '').Elapsed::ago($at, $now)
+                : Elapsed::clock($at, $now);
 
             return self::line(
                 [Span::styled($mark.' ', $style), Span::fromString(self::pad((string) $call['server'], $serverWidth).'  '.$call['tool'])],
-                Span::styled(isset($call['ok']) ? Elapsed::ago($at, $now) : Elapsed::clock($at, $now), isset($call['ok']) ? Theme::muted() : self::stateStyle(true)),
+                Span::styled($time, isset($call['ok']) ? Theme::muted() : self::stateStyle(true)),
                 $width,
             );
         }, $calls));

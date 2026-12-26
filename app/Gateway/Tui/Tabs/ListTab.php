@@ -170,8 +170,21 @@ abstract class ListTab implements Tab
                 ->widgets($this->form->build(), Theme::pane('Service', Theme::text($this->formError, Theme::danger())));
         }
 
+        $this->selected = min($this->selected, max(0, count($this->items()) - 1));
+        $main = GridWidget::default()
+            ->direction(Direction::Horizontal)
+            ->constraints(Constraint::percentage($this->listWidth()), Constraint::percentage(100 - $this->listWidth()))
+            ->widgets($this->listPane(), $this->detailPane());
+
+        return $this->question === null
+            ? $main
+            : Theme::overlay($main, $this->question['title'], $this->question['text']."\n\n".Theme::confirmButtons($this->answer, $this->question['label']));
+    }
+
+    /** The left side: a line (or more) per item. */
+    protected function listPane(): Widget
+    {
         $items = $this->items();
-        $this->selected = min($this->selected, max(0, count($items) - 1));
         $lines = $items === []
             ? [Line::fromSpan(Span::styled($this->empty(), Theme::muted()))]
             : array_merge(...array_map(fn (string $item, int $index): array => array_map(
@@ -180,17 +193,13 @@ abstract class ListTab implements Tab
                 array_keys(explode("\n", $item)),
             ), $items, array_keys($items)));
 
-        $main = GridWidget::default()
-            ->direction(Direction::Horizontal)
-            ->constraints(Constraint::percentage($this->listWidth()), Constraint::percentage(100 - $this->listWidth()))
-            ->widgets(
-                Theme::pane($this->listTitle(), ParagraphWidget::fromLines(...$lines)),
-                Theme::pane($this->detailTitle(), Theme::text($items === [] ? '' : $this->detail())),
-            );
+        return Theme::pane($this->listTitle(), ParagraphWidget::fromLines(...$lines));
+    }
 
-        return $this->question === null
-            ? $main
-            : Theme::overlay($main, $this->question['title'], $this->question['text']."\n\n".Theme::confirmButtons($this->answer, $this->question['label']));
+    /** The right side: the chosen item. */
+    protected function detailPane(): Widget
+    {
+        return Theme::pane($this->detailTitle(), Theme::text($this->items() === [] ? '' : $this->detail()));
     }
 
     private function line(string $line, int $index, int $row): Line

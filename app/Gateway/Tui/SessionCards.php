@@ -37,6 +37,44 @@ final class SessionCards
     }
 
     /**
+     * The sessions (at least one) under each other with one of them chosen, scrolled so far that it is on screen.
+     *
+     * @param  list<array<string, mixed>>  $sessions
+     * @param  int  $offset  the first session that was on screen
+     * @return int the first session that is on screen now
+     */
+    public static function drawList(BufferContext $context, array $sessions, int $chosen, int $offset, int $now): int
+    {
+        $area = $context->area;
+        $asCards = $area->width >= SessionCard::MIN_WIDTH && $area->height > SessionCard::MIN_HEIGHT;
+        $height = $asCards ? $area->height : $area->height - 2;
+        $each = $asCards ? SessionCard::MIN_HEIGHT : 1;
+        $fits = count($sessions) * $each <= $height;
+        $visible = max(1, intdiv($fits ? $height : $height - 1, $each));
+        $offset = max(0, min(max($offset, $chosen - $visible + 1), $chosen, count($sessions) - $visible));
+        $shown = array_slice($sessions, $offset, $visible, true);
+        $position = Line::fromSpan(Span::styled(($offset + 1).'-'.($offset + count($shown)).' of '.count($sessions), Theme::muted()));
+
+        if (! $asCards) {
+            $rows = array_map(fn (array $session, int $index): Line => SessionCard::row($session, $area->width - 4, $now, $index === $chosen), $shown, array_keys($shown));
+            $context->draw(Theme::pane('Sessions', ParagraphWidget::fromLines(...$rows, ...($fits ? [] : [$position]))));
+
+            return $offset;
+        }
+        foreach ($shown as $index => $session) {
+            $context->draw(
+                SessionCard::card($session, $area->width, $each, $now, $index === $chosen),
+                self::area($area->left(), $area->top() + ($index - $offset) * $each, $area->width, $each),
+            );
+        }
+        if (! $fits) {
+            $context->draw(ParagraphWidget::fromLines($position), self::area($area->left() + 2, $area->top() + count($shown) * $each, $area->width - 2, 1));
+        }
+
+        return $offset;
+    }
+
+    /**
      * @param  non-empty-list<array<string, mixed>>  $sessions
      */
     private static function cards(BufferContext $context, array $sessions, int $now): void

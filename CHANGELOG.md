@@ -14,6 +14,8 @@ versions follow [semantic versioning](https://semver.org/).
 ### Changed
 - TUI: the Overview tab shows a card for each session instead of "Recent calls": its name, client, profile, folder,
   whether a call runs now and how long, and its last calls. The calls of all sessions are on the Logs tab.
+- TUI: the Sessions tab shows the sessions as the same cards, and scrolls. The choice stays on the same session when others
+  open or close. "Allowed" shows only when a session is limited with `--allow`.
 
 ## [0.3.0] - 2026-12-26
 
