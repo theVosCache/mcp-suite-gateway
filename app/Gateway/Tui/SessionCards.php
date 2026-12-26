@@ -15,7 +15,7 @@ use TheVosCache\McpSuite\Tui\Theme;
 
 /**
  * All sessions next to and under each other, in the order they were opened, so a card stays where it is. When they do not
- * fit, the ones that were active last are shown and the rest is counted. Without room for a card: a line per session.
+ * fit, the ones that were active last are shown and the rest is counted. With little room: a line per session.
  */
 final class SessionCards
 {
@@ -28,12 +28,21 @@ final class SessionCards
             $area = $context->area;
             if ($sessions === []) {
                 $context->draw(Theme::pane('Sessions', Theme::text('No sessions. One opens when Claude Code or Codex starts `mcp-gateway mcp`.', Theme::muted())));
-            } elseif ($area->height < SessionCard::MIN_HEIGHT || $area->width < SessionCard::MIN_WIDTH) {
+            } elseif (! self::hasRoomForCards(count($sessions), $area)) {
                 $context->draw(Theme::pane('Sessions', ParagraphWidget::fromLines(...self::rows($sessions, $area->width - 4, $area->height - 2, $now))));
             } else {
                 self::cards($context, $sessions, $now);
             }
         });
+    }
+
+    /** Room for a card each, or for two rows of them: one row that leaves sessions out says less than a line for each. */
+    private static function hasRoomForCards(int $sessions, Area $area): bool
+    {
+        $columns = intdiv($area->width, SessionCard::MIN_WIDTH);
+
+        return $columns > 0
+            && ($area->height >= (int) ceil($sessions / $columns) * SessionCard::MIN_HEIGHT || $area->height > 2 * SessionCard::MIN_HEIGHT);
     }
 
     /**
@@ -85,7 +94,7 @@ final class SessionCards
         $height = $area->height;
         if ($rows * SessionCard::MIN_HEIGHT > $height) {
             $height--; // the line that counts the rest
-            $rows = max(1, intdiv($height, SessionCard::MIN_HEIGHT));
+            $rows = max(1, intdiv($height, SessionCard::MIN_HEIGHT)); // never less than two, see hasRoomForCards()
         }
         $shown = self::mostActive($sessions, $rows * $columns);
         $cardHeight = min(SessionCard::MAX_HEIGHT, intdiv($height, $rows));

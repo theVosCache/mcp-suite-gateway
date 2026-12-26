@@ -21,7 +21,8 @@ mcp-gateway profile:add work notes search crm
 ```
 
 Then one entry in the client: `{"command": "mcp-gateway", "args": ["mcp"]}`. A session picks a profile with the
-`gateway_use` tool and gets that profile's tools as `<server>__<tool>`. `mcp-gateway tui` shows and manages it all
+`gateway_use` tool and gets that profile's tools as `<server>__<tool>`. The AI also
+gives its session a name, so several sessions next to each other can be told apart. `mcp-gateway tui` shows and manages it all
 (sessions, servers, profiles, secrets, logins, logs); `status`, `session:list` and `log:tail` do the same on the
 command line.
 

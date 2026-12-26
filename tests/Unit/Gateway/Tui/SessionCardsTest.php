@@ -20,7 +20,7 @@ it('shows who a session is and what it did', function (): void {
 
     expect($text)->toMatch('/╭Orders─+╮/u')
         ->toMatch('/│ claude-code · mdv +○ Idle │/u')
-        ->toMatch('/│ shop · s-000001 +2 calls · 1 error │/u')
+        ->toMatch('/│ s-000001 · shop +2 calls · 1 error │/u')
         ->toMatch('/│ ✓ fake   echo +2 min ago │/u')
         ->toMatch('/│ ✗ other  search +1 h ago │/u');
 });
@@ -48,7 +48,7 @@ it('shortens what is long, not the state and the times', function (): void {
 
     expect(array_unique(array_map(mb_strwidth(...), $lines)))->toBe([44])
         ->and($lines[1])->toEndWith('… ○ Idle │')
-        ->and($lines[2])->toEndWith(' 2 calls · 1 error │')
+        ->and($lines[2])->toStartWith('│ s-000001 · long-')->toEndWith(' 2 calls · 1 error │')
         ->and($lines[3])->toEndWith('… just now │');
 });
 
@@ -76,9 +76,9 @@ it('keeps the order in which sessions opened, also when it shows the active ones
     $sessions = array_map(fn (int $number): array => listedSession($number, ['last_call_at' => secondsAgo(1000 + $number)]), range(1, 9));
     $sessions[8]['running'] = ['server' => 'fake', 'tool' => 'slow', 'at' => secondsAgo(3)];
     $sessions[4]['last_call_at'] = secondsAgo(1);
-    preg_match_all('/Session \d/', cards($sessions, 100, 6), $shown);
+    preg_match_all('/Session \d/', cards($sessions, 100, 11), $shown);
 
-    expect($shown[0])->toBe(['Session 5', 'Session 9']);
+    expect($shown[0])->toBe(['Session 1', 'Session 2', 'Session 5', 'Session 9']);
 });
 
 it('has a line per session when there is no room for a card', function (): void {
@@ -86,6 +86,14 @@ it('has a line per session when there is no room for a card', function (): void 
 
     expect($text)->toMatch('/│ ○ Session 1 +claude-code · mdv · 2 min ago │/u')->toMatch('/│ ● Session 2 +claude-code · mdv · fake slow · 1:05 │/u');
 });
+
+it('has a line for each session instead of one row of cards that leaves some out', function (int $height): void {
+    $three = array_map(listedSession(...), range(1, 3));
+
+    expect(cards($three, 80, $height))->toContain('╭Sessions')->toContain('Session 1')->toContain('Session 2')->toContain('Session 3')
+        ->and(cards([listedSession(1)], 80, $height))->toContain('╭Session 1')->toContain('✓ fake')
+        ->and(cards($three, 80, 15))->toContain('╭Session 3');
+})->with([5, 9, 10]);
 
 it('says when there are no sessions', function (): void {
     expect(cards([]))->toContain('No sessions.');

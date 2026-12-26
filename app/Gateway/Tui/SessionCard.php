@@ -48,7 +48,7 @@ final class SessionCard
         $inner = $width - 4;
         $title = ($chosen ? '> ' : '').SessionName::title($session);
         $about = is_string($session['name'] ?? null)
-            ? (SessionName::folder($session) === null ? '' : SessionName::folder($session).' · ').$session['id']
+            ? $session['id'].(SessionName::folder($session) === null ? '' : ' · '.SessionName::folder($session))
             : 'no name yet';
         $working = self::isWorking($session);
         $lines = [
