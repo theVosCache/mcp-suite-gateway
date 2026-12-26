@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace App\Gateway\Tui\Tabs;
 
 use App\Gateway\ConnectionState;
-use PhpTui\Tui\Color\AnsiColor;
-use PhpTui\Tui\Style\Style;
+use App\Gateway\Tui\ServerStatus;
 use PhpTui\Tui\Text\Span;
 use PhpTui\Tui\Widget\Widget;
 use TheVosCache\McpSuite\Tui\Form;
@@ -61,24 +60,16 @@ final class ServersTab extends ListTab
             sprintf('%-5s', $server['type']),
             mb_str_pad($auth($server), $authWidth),
             match (true) {
-                self::state($server) === 'login' => '⚠ login',
+                ServerStatus::of($server)->state === ConnectionState::Login => '⚠ login',
                 $server['tools'] === null => '',
                 default => sprintf('%3d tools', $server['tools']),
             },
         ]), $servers);
     }
 
-    /** Red: not connected; yellow: there, but it needs a login or secret; green: connected; grey: not known (yet). */
     protected function marker(int $index): Span
     {
-        $color = match (self::state($this->data->servers[$index] ?? [])) {
-            'connected' => AnsiColor::LightGreen,
-            'login' => AnsiColor::LightYellow,
-            'failed' => AnsiColor::LightRed,
-            default => AnsiColor::DarkGray,
-        };
-
-        return Span::styled('●', Style::default()->fg($color));
+        return ServerStatus::of($this->data->servers[$index] ?? [])->marker();
     }
 
     /** Only the tab on screen is built, while every tab ticks: so this says the user looks at the servers. */
@@ -111,19 +102,11 @@ final class ServersTab extends ListTab
      */
     private static function isDue(array $server): bool
     {
-        return match (self::state($server)) {
+        return match (ServerStatus::of($server)->state) {
             null => true,
-            'failed' => time() - (int) strtotime((string) $server['connection']['at']) >= ConnectionState::RETRY_SECONDS,
+            ConnectionState::Failed => time() - (int) strtotime((string) $server['connection']['at']) >= ConnectionState::RETRY_SECONDS,
             default => false,
         };
-    }
-
-    /**
-     * @param  array<string, mixed>  $server
-     */
-    private static function state(array $server): ?string
-    {
-        return $server['connection']['state'] ?? null;
     }
 
     /**
@@ -134,12 +117,12 @@ final class ServersTab extends ListTab
         $at = isset($server['connection']['at']) ? ' ('.substr((string) $server['connection']['at'], 11, 8).')' : '';
         $message = isset($server['connection']['message']) ? "\n{$server['connection']['message']}" : '';
 
-        return match (self::state($server)) {
-            'connected' => "connected{$at}",
-            'login' => "needs a login or secret{$at}{$message}",
-            'failed' => "not connected{$at}{$message}",
-            'checking' => 'checking…',
-            default => 'not checked yet',
+        $status = ServerStatus::of($server);
+
+        return $status->label().match ($status->state) {
+            ConnectionState::Connected => $at,
+            ConnectionState::Login, ConnectionState::Failed => $at.$message,
+            default => '',
         };
     }
 
