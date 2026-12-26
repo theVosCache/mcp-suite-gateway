@@ -5,6 +5,8 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
 ### Added
 - Sessions have a name, so several of the same client can be told apart. The AI gives it with `gateway_use`
   (`session_name`) and can change it with the new tool `gateway_name`. Without a name a session shows its project folder
