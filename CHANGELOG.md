@@ -5,6 +5,8 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
 ### Added
 - TUI: the Overview tab shows every server with its status, between "Needs you" and "Recent calls". Problems come first
   and in colour; the words and colours are those of the Servers tab.
