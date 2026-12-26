@@ -61,7 +61,7 @@ final class GatewayService extends ServiceDefinition
     /** What a worker may call: config and cache, its session's reports, and the secrets of its servers. */
     public const array WORKER = [
         'server.list', 'profile.list', 'config.get', 'cache.tools', 'cache.store', 'refresh.failed',
-        'worker.session', 'call.log', 'upstream.log', 'upstream.restarted', 'upstream.status', 'token.get', 'token.failed',
+        'worker.session', 'call.started', 'call.log', 'upstream.log', 'upstream.restarted', 'upstream.status', 'token.get', 'token.failed',
         'login.start', 'login.status',
     ];
 

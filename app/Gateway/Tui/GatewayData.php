@@ -48,6 +48,7 @@ final class GatewayData
         'upstream.restarted' => ['sessions', 'gateway'],
         'tools.changed' => ['servers'],
         'server.status' => ['servers'],
+        'call.started' => ['sessions'],
         'call' => ['sessions', 'calls'],
         'token.refreshed' => ['servers', 'refresh', 'status'],
         'login.needed' => ['servers', 'status', 'refresh', 'gateway'],

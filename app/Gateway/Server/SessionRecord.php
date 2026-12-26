@@ -10,6 +10,8 @@ namespace App\Gateway\Server;
  */
 final class SessionRecord
 {
+    private const int RECENT_CALLS = 20;
+
     /** @var resource|null the worker process */
     public $process = null;
 
@@ -27,6 +29,16 @@ final class SessionRecord
 
     public ?string $lastCallAt = null;
 
+    /** @var array{server: string, tool: string, at: string}|null the call that runs now; a worker does one at a time */
+    private ?array $running = null;
+
+    private int $calls = 0;
+
+    private int $errors = 0;
+
+    /** @var list<array{at: string, server: string, tool: string, ok: bool, duration_ms: int}> newest first */
+    private array $recentCalls = [];
+
     /**
      * @param  list<string>|null  $allow  the profiles the session may use (null: all)
      */
@@ -37,6 +49,24 @@ final class SessionRecord
         public readonly string $startedAt,
         public readonly ?string $folder = null,
     ) {}
+
+    public function callStarted(string $server, string $tool, string $at): void
+    {
+        $this->running = ['server' => $server, 'tool' => $tool, 'at' => $at];
+    }
+
+    public function callEnded(string $server, string $tool, string $at, bool $ok, int $durationMs): void
+    {
+        $this->running = null;
+        $this->lastCallAt = $at;
+        $this->calls++;
+        $this->errors += $ok ? 0 : 1;
+        $this->recentCalls = array_slice(
+            [['at' => $at, 'server' => $server, 'tool' => $tool, 'ok' => $ok, 'duration_ms' => $durationMs], ...$this->recentCalls],
+            0,
+            self::RECENT_CALLS,
+        );
+    }
 
     /**
      * @return array<string, mixed>
@@ -55,6 +85,10 @@ final class SessionRecord
             'connected' => $this->connected,
             'started_at' => $this->startedAt,
             'last_call_at' => $this->lastCallAt,
+            'running' => $this->running,
+            'calls' => $this->calls,
+            'errors' => $this->errors,
+            'recent_calls' => $this->recentCalls,
         ];
     }
 }

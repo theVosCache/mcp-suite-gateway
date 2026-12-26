@@ -335,6 +335,7 @@ final class SessionServer implements UpstreamHandler
         }
 
         $wasConnected = $this->upstreams->isConnected($server);
+        $this->link->tell('call.started', ['server' => $server, 'tool' => $tool]);
         $started = microtime(true);
         $ok = false;
         $answered = false;

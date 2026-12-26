@@ -14,7 +14,7 @@ use TheVosCache\McpSuite\Service\Server\Handler;
 use TheVosCache\McpSuite\Service\Server\ServiceError;
 
 /**
- * call.log (a worker reports one upstream call, never its arguments or result) and log.tail (the user reads a log).
+ * call.started and call.log (a worker reports the start and the end of an upstream call, never its arguments or result) and log.tail (the user reads a log).
  */
 final readonly class LogMethods implements Handler
 {
@@ -22,18 +22,33 @@ final readonly class LogMethods implements Handler
 
     public function methods(): array
     {
-        return ['call.log', 'log.tail', 'upstream.log', 'upstream.restarted'];
+        return ['call.started', 'call.log', 'log.tail', 'upstream.log', 'upstream.restarted'];
     }
 
     public function handle(Call $call): array
     {
         return match ($call->method) {
+            'call.started' => $this->started($call),
             'call.log' => $this->log($call),
             'log.tail' => $this->tail($call),
             'upstream.log' => $this->upstreamLog($call),
             'upstream.restarted' => $this->restarted($call),
             default => throw ServiceError::notFound("No method {$call->method}."),
         };
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function started(Call $call): array
+    {
+        $id = $call->string('session');
+        $server = $call->string('server');
+        $tool = $call->string('tool');
+        $this->state->sessions->get($id)?->callStarted($server, $tool, Sessions::now());
+        $call->service->emit('call.started', ['session' => $id, 'server' => $server, 'tool' => $tool]);
+
+        return ['ok' => true];
     }
 
     /**
@@ -55,7 +70,7 @@ final readonly class LogMethods implements Handler
         ];
         $this->state->calls->write($entry);
         if ($session instanceof SessionRecord) {
-            $session->lastCallAt = $entry['at'];
+            $session->callEnded($entry['server'], $entry['tool'], $entry['at'], $entry['ok'], $entry['duration_ms']);
         }
         if (($call->params['answered'] ?? false) === true) {
             $this->state->reported($call, ConnectionState::Connected);
