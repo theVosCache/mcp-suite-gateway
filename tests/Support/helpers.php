@@ -32,3 +32,31 @@ function fakeToolsDirect(): array
 
     return json_decode(trim($process->getOutput()), true)['result']['tools'];
 }
+
+/** The moment "now" is in the tests of the TUI. */
+const TUI_NOW = 1_798_279_200;
+
+/** A time as the service gives it, this many seconds before TUI_NOW. */
+function secondsAgo(int $seconds): string
+{
+    return gmdate('Y-m-d\TH:i:s\Z', TUI_NOW - $seconds);
+}
+
+/**
+ * A session as session.list gives it: opened $number minutes before the first, with two calls.
+ *
+ * @param  array<string, mixed>  $values
+ * @return array<string, mixed>
+ */
+function listedSession(int $number, array $values = []): array
+{
+    return [
+        'id' => sprintf('s-%06d', $number), 'name' => "Session {$number}", 'folder' => '/code/shop', 'client' => 'claude-code', 'pid' => 10, 'client_pid' => 11,
+        'allow' => null, 'profile' => 'mdv', 'connected' => ['fake'], 'started_at' => secondsAgo(7200 - $number * 60), 'last_call_at' => secondsAgo(120), 'running' => null, 'calls' => 2, 'errors' => 1,
+        'recent_calls' => [
+            ['at' => secondsAgo(120), 'server' => 'fake', 'tool' => 'echo', 'ok' => true, 'duration_ms' => 5],
+            ['at' => secondsAgo(4000), 'server' => 'other', 'tool' => 'search', 'ok' => false, 'duration_ms' => 5],
+        ],
+        ...$values,
+    ];
+}

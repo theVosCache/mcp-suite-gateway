@@ -2,69 +2,61 @@
 
 declare(strict_types=1);
 
-use App\Gateway\Tui\Backend;
 use App\Gateway\Tui\GatewayData;
+use App\Gateway\Tui\GatewayScreen;
 use App\Gateway\Tui\Tabs\OverviewTab;
 use PhpTui\Tui\Color\AnsiColor;
 use PhpTui\Tui\Position\Position;
+use Tests\Support\FakeBackend;
 use TheVosCache\McpSuite\Tui\StatusMessage;
 use TheVosCache\McpSuite\Tui\Testing\Render;
 
 /**
- * The overview on a service with 200 calls and these servers (name => connection state, null: nothing known).
+ * The overview on a service with these servers (name => connection state, null: nothing known) and sessions.
  *
  * @param  array<string, string|null>  $states
+ * @param  list<array<string, mixed>>  $sessions
  */
-function overview(array $states = []): OverviewTab
+function overview(array $states = [], array $sessions = []): OverviewTab
 {
     $servers = array_map(fn (string $name, ?string $state): array => [
         'name' => $name, 'type' => 'stdio', 'connection' => $state === null ? null : ['state' => $state, 'message' => null, 'at' => '2026-12-23T10:00:00Z'],
     ], array_keys($states), $states);
-    $backend = new class($servers) implements Backend
-    {
-        /** @param  list<array<string, mixed>>  $servers */
-        public function __construct(private readonly array $servers) {}
-
-        public function call(string $method, array $params = []): array
-        {
-            return match ($method) {
-                'status' => ['pid' => 1, 'started_at' => 'now', 'home' => '/tmp/home'],
-                'server.list' => ['servers' => $this->servers],
-                'log.tail' => ['lines' => $params['kind'] === 'calls'
-                    ? array_map(fn (int $call): string => (string) json_encode(['at' => '2026-12-23T10:00:00Z', 'tool' => sprintf('tool_%03d', $call), 'ok' => true]), range(1, 200))
-                    : []],
-                default => [],
-            };
-        }
-
-        public function events(): array
-        {
-            return [];
-        }
-
-        public function openBrowser(string $link): void {}
-    };
-    $tab = new OverviewTab(new GatewayData($backend, new StatusMessage));
+    $tab = new OverviewTab(new GatewayData(new FakeBackend($sessions, $servers), new StatusMessage, fn (): int => TUI_NOW));
     $tab->tick();
 
     return $tab;
 }
 
-it('fills the recent calls pane with the newest calls, whatever its height', function (int $height, array $states, int $serverLines): void {
-    preg_match_all('/tool_\d{3}/', Render::text(overview($states)->build(), 120, $height), $shown);
+it('shows a card for each session under the servers, and how many work', function (): void {
+    $sessions = [listedSession(1), listedSession(2, ['running' => ['server' => 'fake', 'tool' => 'slow', 'at' => secondsAgo(3)]])];
+    $text = Render::text(overview(['notes' => 'connected'], $sessions)->build(), 100, 30);
 
-    // the summary takes 7 lines, "Needs you" 3, the borders of the servers and the calls 2 each
-    $fits = $height - 14 - $serverLines;
-    expect($shown[0])->toBe(array_map(fn (int $call): string => sprintf('tool_%03d', $call), range(200, 201 - $fits)));
-})->with([20, 50])->with([
-    'no servers' => [[], 1],
-    'ten servers' => [array_fill_keys(array_map(fn (int $server): string => "server-{$server}", range(10, 19)), 'connected'), 3],
-]);
+    expect($text)->toMatch('/Sessions  2 open, 1 working.*Needs you.*Servers─.*╭Session 1─+╮╭Session 2─+╮/su')->not->toContain('Recent calls');
+});
+
+it('keeps the whole screen in order at every size', function (int $width, int $height, int $sessions, int $servers): void {
+    $list = $sessions === 0 ? [] : array_map(listedSession(...), range(1, $sessions));
+    $upstreams = array_map(fn (int $number): array => ['name' => "server-{$number}", 'type' => 'stdio', 'connection' => ['state' => 'connected']], range(1, $servers));
+    $viewer = GatewayScreen::viewer(new FakeBackend($list, $upstreams));
+    $viewer->tick();
+    $text = Render::text($viewer->build(), $width, $height);
+    preg_match_all('/Session \d+/', $text, $names);
+    $more = preg_match('/… (\d+) more on the Sessions tab/', $text, $rest) === 1 ? (int) $rest[1] : 0;
+    $lines = explode("\n", $text);
+
+    expect(count($names[0]) + $more)->toBe($sessions)
+        ->and($text)->toContain('Needs you')->toContain('╭Servers')
+        ->and($lines)->toHaveCount($height)
+        ->and($lines[$height - 3])->toStartWith('╭Status')
+        ->and($lines[$height - 2])->toContain('l log in')
+        ->and(substr_count($text, '╭'))->toBe(substr_count($text, '╰'));
+})->with([[200, 60], [120, 40], [120, 30], [80, 24], [60, 24]])->with([0, 1, 4, 10, 30])->with([1, 10]);
 
 it('shows every server with its status between "Needs you" and the calls, problems first', function (): void {
     $text = Render::text(overview(['notes' => 'connected', 'idle' => null, 'crm' => 'login', 'busy' => 'checking', 'gone' => 'failed'])->build(), 80, 30);
 
-    expect($text)->toMatch('/Needs you.*Servers─.*● gone +not connected.*● crm +needs a login or secret.*● notes +connected.*● idle +not checked yet.*● busy +checking….*Recent calls/s');
+    expect($text)->toMatch('/Needs you.*Servers─.*● gone +not connected.*● crm +needs a login or secret.*● notes +connected.*● idle +not checked yet.*● busy +checking….*╭Sessions/su');
 });
 
 it('colours the problems, and not a server nothing is known of', function (): void {
@@ -83,14 +75,14 @@ it('colours the problems, and not a server nothing is known of', function (): vo
         ->and($colors['idle'][1])->toBe($colors['notes'][1]);
 });
 
-it('counts by status the servers that do not fit, and leaves room for calls', function (): void {
+it('counts by status the servers that do not fit, and leaves room for the sessions', function (): void {
     $states = array_fill_keys(array_map(fn (int $server): string => "server-{$server}", range(100, 159)), 'connected');
     $text = Render::text(overview([...$states, 'idle' => null, 'gone' => 'failed'])->build(), 120, 20);
 
     // 3 lines of 3 columns, and the line with the counts
     expect($text)->toContain('● gone')->toContain('… 53 more: 52 connected, 1 not checked yet')
         ->and(substr_count($text, '●'))->toBe(9)
-        ->and(substr_count($text, 'tool_'))->toBe(2);
+        ->and($text)->toContain('No sessions.');
 });
 
 it('shows only the counts when there is one line for the servers', function (): void {
@@ -106,9 +98,9 @@ it('says there are no servers', function (): void {
 it('leaves the servers out when the screen is too low for them', function (): void {
     $text = Render::text(overview(['notes' => 'connected'])->build(), 80, 16);
 
-    expect($text)->not->toContain('●')->toContain('Servers   1')->toContain('tool_200');
+    expect($text)->not->toContain('●')->toContain('Servers   1')->toContain('No sessions.');
 });
 
 it('shortens a long name, not the status', function (): void {
-    expect(Render::text(overview(['a-server-with-a-very-long-name' => 'failed'])->build(), 36, 24))->toMatch('/● a-server-with-…  not connected/');
+    expect(Render::text(overview(['a-server-with-a-very-long-name' => 'failed'])->build(), 36, 24))->toMatch('/● a-server-with-…  not connected/u');
 });

@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Gateway\Tui\Tabs;
 
 use App\Gateway\ConnectionState;
-use App\Gateway\SessionName;
 use App\Gateway\Tui\GatewayData;
+use App\Gateway\Tui\LiveTimes;
 use App\Gateway\Tui\ServerStatus;
+use App\Gateway\Tui\SessionCard;
+use App\Gateway\Tui\SessionCards;
 use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Tui\Extension\Core\Widget\Buffer\BufferContext;
 use PhpTui\Tui\Extension\Core\Widget\BufferWidget;
@@ -24,20 +26,25 @@ use TheVosCache\McpSuite\Tui\Theme;
 use TheVosCache\McpSuite\Tui\TickResult;
 
 /**
- * The service at a glance: version, sessions, servers, what needs the user, and the latest activity.
+ * The service at a glance: version, sessions, servers, what needs the user, and a card per session.
  */
 final class OverviewTab implements Tab
 {
     private const int SUMMARY_HEIGHT = 7;
 
-    /** The calls keep at least two lines and their border. */
-    private const int CALLS_MIN_HEIGHT = 4;
+    /** The sessions keep at least two lines and their border. */
+    private const int SESSIONS_MIN_HEIGHT = 4;
 
     private const int COLUMN_GAP = 3;
 
     private int $seen = -1;
 
-    public function __construct(private readonly GatewayData $data) {}
+    private readonly LiveTimes $times;
+
+    public function __construct(private readonly GatewayData $data)
+    {
+        $this->times = new LiveTimes;
+    }
 
     public function title(): string
     {
@@ -51,15 +58,13 @@ final class OverviewTab implements Tab
             return Theme::pane('mcp-gateway', Theme::text('Connecting to the service…', Theme::muted()));
         }
         $sessions = $this->data->sessions;
+        $working = count(array_filter($sessions, SessionCard::isWorking(...)));
         $servers = $this->data->servers;
         $types = array_count_values(array_column($servers, 'type'));
         $summary = implode("\n", [
             "Service   pid {$status['pid']}, since {$status['started_at']}",
             "Home      {$status['home']}",
-            'Sessions  '.count($sessions).' open'.($sessions === [] ? '' : ': '.implode(', ', array_map(
-                fn (array $session): string => SessionName::title($session).' ('.($session['profile'] ?? 'no profile').')',
-                $sessions,
-            ))),
+            'Sessions  '.count($sessions).' open'.($working === 0 ? '' : ", {$working} working"),
             'Servers   '.count($servers).($types === [] ? '' : ': '.implode(', ', array_map(fn (int|string $type, int $count): string => "{$count} {$type}", array_keys($types), $types))),
             'Config    '.(($status['config']['problem'] ?? null) === null ? 'ok' : (string) $status['config']['problem']),
         ]);
@@ -68,18 +73,20 @@ final class OverviewTab implements Tab
 
         $summaryPane = Theme::pane('mcp-gateway '.($status['version'] ?? ''), Theme::text($summary));
         $needsPane = Theme::pane('Needs you', Theme::text($needs === [] ? 'Nothing.' : implode("\n", $needs), $needs === [] ? Theme::muted() : Theme::notice()));
-        $callsPane = Theme::pane('Recent calls', $this->recentCalls());
+        $now = $this->data->now();
+        $this->times->drawn($sessions, $now);
+        $cards = SessionCards::widget($sessions, $now);
         $needsHeight = max(3, count($needs) + 2);
 
         // How many lines the servers take depends on the width, which is known only when the screen is drawn.
-        return BufferWidget::new(function (BufferContext $context) use ($servers, $summaryPane, $needsPane, $callsPane, $needsHeight): void {
-            $room = $context->area->height - self::SUMMARY_HEIGHT - $needsHeight - self::CALLS_MIN_HEIGHT - 2;
+        return BufferWidget::new(function (BufferContext $context) use ($servers, $summaryPane, $needsPane, $cards, $needsHeight): void {
+            $room = $context->area->height - self::SUMMARY_HEIGHT - $needsHeight - self::SESSIONS_MIN_HEIGHT - 2;
             $lines = $room < 1 ? [] : self::serverLines($servers, $context->area->width - 4, $room);
             $panes = [
                 [Constraint::length(self::SUMMARY_HEIGHT), $summaryPane],
                 [Constraint::length($needsHeight), $needsPane],
                 ...($lines === [] ? [] : [[Constraint::length(count($lines) + 2), Theme::pane('Servers', ParagraphWidget::fromLines(...$lines))]]),
-                [Constraint::min(self::CALLS_MIN_HEIGHT), $callsPane],
+                [Constraint::min(self::SESSIONS_MIN_HEIGHT), $cards],
             ];
             $context->draw(GridWidget::default()
                 ->direction(Direction::Vertical)
@@ -176,17 +183,6 @@ final class OverviewTab implements Tab
         };
     }
 
-    /** The newest calls, as many as the pane has lines. */
-    private function recentCalls(): Widget
-    {
-        $calls = $this->data->logs['calls'];
-
-        return BufferWidget::new(function (BufferContext $context) use ($calls): void {
-            $recent = array_slice(array_reverse($calls), 0, $context->area->height);
-            $context->draw(Theme::text($recent === [] ? 'No calls yet.' : implode("\n", array_map(LogsTab::call(...), $recent))));
-        });
-    }
-
     public function handle(object $event): void
     {
         if (! $event instanceof CharKeyEvent) {
@@ -225,6 +221,6 @@ final class OverviewTab implements Tab
             return TickResult::Redraw;
         }
 
-        return TickResult::Idle;
+        return $this->times->isDue($this->data->sessions, $this->data->now()) ? TickResult::Redraw : TickResult::Idle;
     }
 }

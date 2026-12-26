@@ -11,6 +11,10 @@ versions follow [semantic versioning](https://semver.org/).
   and id. The TUI and `session:list` show it; it is never written to disk.
 - `session.list` tells per session which call runs now, how many calls and errors there were, and the last 20 calls.
 
+### Changed
+- TUI: the Overview tab shows a card for each session instead of "Recent calls": its name, client, profile, folder,
+  whether a call runs now and how long, and its last calls. The calls of all sessions are on the Logs tab.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added

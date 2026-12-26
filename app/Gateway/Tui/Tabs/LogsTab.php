@@ -57,14 +57,6 @@ final class LogsTab extends ListTab
         };
     }
 
-    /** One line of the call log, for people. */
-    public static function call(string $line): string
-    {
-        $call = (array) json_decode($line, true);
-
-        return sprintf('%s  %-9s %-12s %-10s %-10s %-18s %-5s %d ms', substr((string) ($call['at'] ?? ''), 11, 8), $call['session'] ?? '', $call['client'] ?? '', $call['profile'] ?? '', $call['server'] ?? '', $call['tool'] ?? '', ($call['ok'] ?? false) ? 'ok' : 'error', $call['duration_ms'] ?? 0);
-    }
-
     /**
      * One call for the list: who on the first line, the server and tool under it. A session that has ended has only its id.
      *

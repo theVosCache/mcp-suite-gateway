@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Gateway\Tui;
 
+use Closure;
 use TheVosCache\McpSuite\Tui\StatusMessage;
 use Throwable;
 
@@ -56,7 +57,15 @@ final class GatewayData
         'login.failed' => ['servers', 'status', 'gateway'],
     ];
 
-    public function __construct(private readonly Backend $backend, public readonly StatusMessage $message) {}
+    /**
+     * @param  (Closure(): int)|null  $clock  the time now (tests set their own)
+     */
+    public function __construct(private readonly Backend $backend, public readonly StatusMessage $message, private readonly ?Closure $clock = null) {}
+
+    public function now(): int
+    {
+        return $this->clock instanceof Closure ? ($this->clock)() : time();
+    }
 
     /**
      * Reads the events and loads again what they changed.
