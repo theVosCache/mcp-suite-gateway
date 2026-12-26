@@ -9,6 +9,7 @@ use App\Gateway\Mcp\Upstream\UpstreamError;
 use App\Gateway\Mcp\Upstream\UpstreamFactory;
 use App\Gateway\Mcp\Upstream\UpstreamHandler;
 use App\Gateway\Mcp\Upstream\Upstreams;
+use App\Gateway\SessionName;
 use Closure;
 use Laravel\Mcp\Client\Exceptions\AuthorizationRequiredException;
 use Laravel\Mcp\Client\Exceptions\TimeoutException;
@@ -56,6 +57,8 @@ final class SessionServer implements UpstreamHandler
     private const int MAX_NAME = 128;
 
     private ?string $client = null;
+
+    private ?string $name = null;
 
     /** @var list<string> the picked profiles */
     private array $profiles = [];
@@ -147,7 +150,9 @@ final class SessionServer implements UpstreamHandler
         );
         $text = 'mcp-gateway puts many MCP servers behind this one entry. Pick a profile with gateway_use to get its '
             .'servers\' tools (named <server>__<tool>); gateway_profiles lists the profiles, gateway_status shows this '
-            .'session, and gateway_call runs any tool of the profile by name.';
+            .'session, and gateway_call runs any tool of the profile by name. The user runs several sessions side by '
+            .'side: always give gateway_use a session_name that says what this session works on, and call gateway_name '
+            .'when that changes.';
         $list = $profiles === [] ? ' There are no profiles yet.' : ' Profiles: '.implode(', ', $profiles).'.';
 
         return mb_substr($text.$list, 0, 4000);
@@ -190,7 +195,8 @@ final class SessionServer implements UpstreamHandler
         return match ($name) {
             'gateway_profiles' => [self::text($this->profilesText()), []],
             'gateway_status' => [self::text($this->statusText()), []],
-            'gateway_use' => $this->use($arguments['profile'] ?? null),
+            'gateway_use' => $this->use($arguments['profile'] ?? null, $arguments['session_name'] ?? null),
+            'gateway_name' => [$this->rename($arguments['name'] ?? null), []],
             'gateway_call' => [$this->gatewayCall($arguments, $objectArguments->arguments ?? null), []],
             'gateway_login' => [$this->login((string) ($arguments['server'] ?? '')), []],
             default => [$this->routed($name, $objectArguments), []],
@@ -200,7 +206,7 @@ final class SessionServer implements UpstreamHandler
     /**
      * @return array{0: array<string, mixed>, 1: list<array<string, mixed>>}
      */
-    private function use(mixed $profile): array
+    private function use(mixed $profile, mixed $sessionName): array
     {
         $names = is_array($profile) ? array_values(array_map(strval(...), $profile)) : (is_string($profile) && $profile !== '' ? [$profile] : []);
         if ($names === []) {
@@ -223,6 +229,7 @@ final class SessionServer implements UpstreamHandler
             $servers = [...$servers, ...$allowed[$name]];
         }
         $this->profiles = $names;
+        $this->name = SessionName::clean($sessionName) ?? $this->name;
         $this->servers = array_values(array_unique($servers));
 
         $lines = ['Using '.implode(' + ', $names).': '.implode(', ', $this->servers).'.'];
@@ -241,9 +248,28 @@ final class SessionServer implements UpstreamHandler
                 $lines[] = "{$server} says: ".trim($tools['instructions']);
             }
         }
+        if ($this->name === null) {
+            $lines[] = '';
+            $lines[] = 'This session has no name yet, so the user cannot tell it from their other sessions: call gateway_name with a few words that say what it works on, as soon as that is clear.';
+        }
         $this->report();
 
         return [self::text(implode("\n", $lines)), [['jsonrpc' => '2.0', 'method' => 'notifications/tools/list_changed']]];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function rename(mixed $name): array
+    {
+        $name = SessionName::clean($name);
+        if ($name === null) {
+            return self::failure('gateway_name needs name: a few words that say what this session works on.');
+        }
+        $this->name = $name;
+        $this->report();
+
+        return self::text("This session is now called \"{$name}\".");
     }
 
     /**
@@ -368,6 +394,7 @@ final class SessionServer implements UpstreamHandler
         $this->link->tell('worker.session', [
             'profile' => $this->profiles === [] ? null : implode('+', $this->profiles),
             'connected' => $this->upstreams->connected(),
+            'name' => $this->name,
         ]);
     }
 
@@ -412,6 +439,7 @@ final class SessionServer implements UpstreamHandler
 
         return implode("\n", [
             "Session {$this->session}.",
+            'Name: '.($this->name === null ? 'none yet (give one with gateway_name).' : "{$this->name}."),
             'Profile: '.($this->profiles === [] ? 'none picked (use gateway_use).' : $this->profileLabel().'.'),
             'Connected: '.($connected === [] ? 'nothing yet (servers start on their first call).' : implode(', ', $connected).'.'),
             'Logins needed: '.$this->loginsNeeded(),

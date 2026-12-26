@@ -41,6 +41,7 @@ final class GatewayData
         'config.changed' => ['status', 'servers', 'profiles', 'gateway'],
         'session.opened' => ['status', 'sessions'],
         'session.closed' => ['status', 'sessions'],
+        'session.named' => ['sessions'],
         'session.profile' => ['status', 'sessions'],
         'upstream.connected' => ['sessions'],
         'upstream.disconnected' => ['sessions'],

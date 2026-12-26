@@ -132,6 +132,21 @@ it('shows a session within a second, and its calls as they run', function (): vo
         ->and($calls)->toContain('personal')->toMatch('/fake\s+echo\s+ok/');
 });
 
+it('shows a new name within a second', function (): void {
+    $session = new McpSession($this->home);
+    $session->initialize();
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 1);
+    until($viewer, ' · s-');
+
+    $session->call('gateway_name', ['name' => 'Invoices']);
+    $renamed = microtime(true);
+    $text = until($viewer, 'Invoices');
+
+    expect($text)->toContain('Invoices')->not->toContain(' · s-')
+        ->and(microtime(true) - $renamed)->toBeLessThan(1.0);
+});
+
 it('lists the cached tools of a server', function (): void {
     Gateway::client($this->home)->call('server.add', fakeServer($this->home));
     Gateway::client($this->home)->call('tools.refresh', ['server' => 'fake']);
@@ -286,12 +301,12 @@ it('shows the logs live', function (): void {
 
     $session = new McpSession($this->home);
     $session->initialize();
-    $session->call('gateway_use', ['profile' => 'personal']);
+    $session->call('gateway_use', ['profile' => 'personal', 'session_name' => 'Orders']);
     $session->call('fake__pid');
     $text = until($viewer, 'pid');
 
     expect($text)->toContain('fake')->toContain('pid')->toContain('ok')
-        ->and($text)->toMatch('/^.*\d\d:\d\d:\d\d\s+s-\w+\s+\S+\s+personal\s*│/m')
+        ->and($text)->toMatch('/^.*\d\d:\d\d:\d\d\s+Orders\s+\S+\s+personal\s*│/m')
         ->and($text)->toMatch('/│\s+fake\s+pid\s+ok\s+\d+ ms\s*│/')
         ->and($text)->toContain('"tool": "pid"');
 });

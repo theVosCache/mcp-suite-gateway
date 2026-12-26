@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Gateway\Tui\Tabs;
 
+use App\Gateway\SessionName;
 use PhpTui\Term\KeyCode;
 
 /**
@@ -43,9 +44,10 @@ final class LogsTab extends ListTab
     protected function items(): array
     {
         $lines = array_reverse($this->data->logs[$this->kind]);
+        $titles = array_map(SessionName::title(...), array_column($this->data->sessions, null, 'id'));
 
         return match ($this->kind) {
-            'calls' => array_map(self::callEntry(...), $lines),
+            'calls' => array_map(fn (string $line): string => self::callEntry($line, $titles), $lines),
             'refresh' => array_map(function (string $line): string {
                 $entry = (array) json_decode($line, true);
 
@@ -63,12 +65,18 @@ final class LogsTab extends ListTab
         return sprintf('%s  %-9s %-12s %-10s %-10s %-18s %-5s %d ms', substr((string) ($call['at'] ?? ''), 11, 8), $call['session'] ?? '', $call['client'] ?? '', $call['profile'] ?? '', $call['server'] ?? '', $call['tool'] ?? '', ($call['ok'] ?? false) ? 'ok' : 'error', $call['duration_ms'] ?? 0);
     }
 
-    /** One call for the list: who on the first line, the server and tool under it. */
-    public static function callEntry(string $line): string
+    /**
+     * One call for the list: who on the first line, the server and tool under it. A session that has ended has only its id.
+     *
+     * @param  array<string, string>  $titles  of the open sessions, by id
+     */
+    private static function callEntry(string $line, array $titles): string
     {
         $call = (array) json_decode($line, true);
 
-        return sprintf('%s  %-9s %-12s %s', substr((string) ($call['at'] ?? ''), 11, 8), $call['session'] ?? '', $call['client'] ?? '', $call['profile'] ?? '')
+        $session = (string) ($call['session'] ?? '');
+
+        return sprintf('%s  %s  %s  %s', substr((string) ($call['at'] ?? ''), 11, 8), mb_strimwidth($titles[$session] ?? $session, 0, 26, '…'), $call['client'] ?? '', $call['profile'] ?? '')
             ."\n".sprintf('          %-12s %-18s %-5s %d ms', $call['server'] ?? '', $call['tool'] ?? '', ($call['ok'] ?? false) ? 'ok' : 'error', $call['duration_ms'] ?? 0);
     }
 

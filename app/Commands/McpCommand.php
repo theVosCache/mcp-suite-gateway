@@ -28,6 +28,7 @@ final class McpCommand extends Command
             $client->call('session.open', [
                 'allow' => is_string($allow) ? $allow : null,
                 'client_pid' => function_exists('posix_getppid') ? posix_getppid() : null,
+                'folder' => self::folder(),
             ]);
         } catch (ServiceError|RuntimeException $exception) {
             fwrite(STDERR, "mcp-gateway: {$exception->getMessage()}\n");
@@ -49,6 +50,17 @@ final class McpCommand extends Command
         $this->relay($input, $output, $socket);
 
         return self::SUCCESS;
+    }
+
+    /** The project the client works in: Claude Code says it, other clients start this in it. Null when it says nothing. */
+    private static function folder(): ?string
+    {
+        $project = getenv('CLAUDE_PROJECT_DIR');
+        $folder = is_string($project) && $project !== '' ? $project : getcwd();
+        $folder = $folder === false ? '' : rtrim($folder, '/');
+        $home = rtrim((string) getenv('HOME'), '/');
+
+        return $folder === '' || $folder === $home || $folder === realpath($home) ? null : $folder;
     }
 
     /**

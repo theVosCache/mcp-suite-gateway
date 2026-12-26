@@ -6,6 +6,7 @@ namespace App\Gateway\Server\Methods;
 
 use App\Gateway\Server\ServiceState;
 use App\Gateway\Server\SessionRecord;
+use App\Gateway\SessionName;
 use Closure;
 use TheVosCache\McpSuite\Service\Server\Call;
 use TheVosCache\McpSuite\Service\Server\Handler;
@@ -45,7 +46,10 @@ final readonly class SessionMethods implements Handler
         $allow = is_string($allow) && trim($allow) !== '' ? array_values(array_filter(array_map(trim(...), explode(',', $allow)))) : null;
         $clientPid = is_int($call->params['client_pid'] ?? null) ? $call->params['client_pid'] : null;
 
-        $session = $this->state->sessions->open($allow, $clientPid);
+        $folder = $call->params['folder'] ?? null;
+        $folder = is_string($folder) && str_starts_with($folder, '/') ? SessionName::clean($folder, 1000) : null;
+
+        $session = $this->state->sessions->open($allow, $clientPid, $folder);
         $sessions = $this->state->sessions;
         $service = $call->service;
         $call->connection->takeOverAfterAnswer(Closure::fromCallable(
@@ -76,6 +80,11 @@ final readonly class SessionMethods implements Handler
 
         if (is_string($call->params['client'] ?? null)) {
             $session->client = $call->params['client'];
+        }
+        $name = SessionName::clean($call->params['name'] ?? null);
+        if ($name !== null && $name !== $session->name) {
+            $session->name = $name;
+            $service->emit('session.named', ['session' => $session->id, 'name' => $name]);
         }
         if (array_key_exists('profile', $call->params) && $call->params['profile'] !== $session->profile) {
             $session->profile = is_string($call->params['profile']) ? $call->params['profile'] : null;

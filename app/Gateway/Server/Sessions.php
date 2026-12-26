@@ -26,13 +26,13 @@ final class Sessions
     /**
      * @param  list<string>|null  $allow
      */
-    public function open(?array $allow, ?int $clientPid): SessionRecord
+    public function open(?array $allow, ?int $clientPid, ?string $folder = null): SessionRecord
     {
         do {
             $id = 's-'.bin2hex(random_bytes(3));
         } while (isset($this->sessions[$id]));
 
-        return $this->sessions[$id] = new SessionRecord($id, $allow, $clientPid, self::now());
+        return $this->sessions[$id] = new SessionRecord($id, $allow, $clientPid, self::now(), $folder);
     }
 
     /**

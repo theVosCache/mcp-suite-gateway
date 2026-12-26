@@ -17,6 +17,9 @@ final class SessionRecord
 
     public ?string $client = null;
 
+    /** What the AI called it, cleaned (SessionName). Kept in memory only. */
+    public ?string $name = null;
+
     public ?string $profile = null;
 
     /** @var list<string> */
@@ -32,6 +35,7 @@ final class SessionRecord
         public readonly ?array $allow,
         public readonly ?int $clientPid,
         public readonly string $startedAt,
+        public readonly ?string $folder = null,
     ) {}
 
     /**
@@ -41,6 +45,8 @@ final class SessionRecord
     {
         return [
             'id' => $this->id,
+            'name' => $this->name,
+            'folder' => $this->folder,
             'client' => $this->client,
             'pid' => $this->workerPid,
             'client_pid' => $this->clientPid,

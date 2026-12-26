@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Gateway\Tui\Tabs;
 
 use App\Gateway\ConnectionState;
+use App\Gateway\SessionName;
 use App\Gateway\Tui\GatewayData;
 use App\Gateway\Tui\ServerStatus;
 use PhpTui\Term\Event\CharKeyEvent;
@@ -56,7 +57,7 @@ final class OverviewTab implements Tab
             "Service   pid {$status['pid']}, since {$status['started_at']}",
             "Home      {$status['home']}",
             'Sessions  '.count($sessions).' open'.($sessions === [] ? '' : ': '.implode(', ', array_map(
-                fn (array $session): string => ($session['client'] ?? '?').' ('.($session['profile'] ?? 'no profile').')',
+                fn (array $session): string => SessionName::title($session).' ('.($session['profile'] ?? 'no profile').')',
                 $sessions,
             ))),
             'Servers   '.count($servers).($types === [] ? '' : ': '.implode(', ', array_map(fn (int|string $type, int $count): string => "{$count} {$type}", array_keys($types), $types))),

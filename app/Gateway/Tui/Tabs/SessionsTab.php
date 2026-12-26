@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Gateway\Tui\Tabs;
 
+use App\Gateway\SessionName;
+
 /**
  * The open sessions: client, profile, connected servers and their calls; close one.
  */
@@ -21,7 +23,7 @@ final class SessionsTab extends ListTab
 
     protected function detailTitle(): string
     {
-        return (string) ($this->current()['id'] ?? 'Session');
+        return $this->current() === [] ? 'Session' : SessionName::title($this->current());
     }
 
     protected function empty(): string
@@ -31,12 +33,12 @@ final class SessionsTab extends ListTab
 
     protected function listWidth(): int
     {
-        return 30;
+        return 40;
     }
 
     protected function items(): array
     {
-        return array_map(fn (array $session): string => sprintf('%-9s %-12s %s', $session['id'], $session['client'] ?? '?', $session['profile'] ?? '-'), $this->data->sessions);
+        return array_map(fn (array $session): string => SessionName::title($session).'  '.($session['profile'] ?? '-'), $this->data->sessions);
     }
 
     protected function detail(): string
@@ -48,6 +50,8 @@ final class SessionsTab extends ListTab
         ));
 
         return implode("\n", [
+            'Session    '.$session['id'],
+            'Folder     '.($session['folder'] ?? 'not known'),
             'Client     '.($session['client'] ?? '?').(($session['client_pid'] ?? null) === null ? '' : " (pid {$session['client_pid']})"),
             'Allowed    '.(($session['allow'] ?? null) === null ? 'all profiles' : implode(', ', $session['allow'])),
             'Profile    '.($session['profile'] ?? 'none picked'),
@@ -68,7 +72,7 @@ final class SessionsTab extends ListTab
         $session = $this->current();
         if ($char === 'x' && $session !== []) {
             $id = (string) $session['id'];
-            $this->ask('Close session', "Close session {$id}? Its worker and its upstream processes stop; the client loses its connection.", 'Close', function () use ($id): void {
+            $this->ask('Close session', 'Close session '.SessionName::title($session).'? Its worker and its upstream processes stop; the client loses its connection.', 'Close', function () use ($id): void {
                 $this->data->act('session.close', ['session' => $id], "Closed session {$id}.");
             });
         }

@@ -11,6 +11,8 @@ use stdClass;
  */
 final class GatewayTools
 {
+    private const string NAME = 'What this session works on, in two to five words the user recognises, at most 40 characters, such as "LAN-1200 order mapping" or "Gateway session cards". Not the name of the AI or the profile; when the work is not clear yet, give no name and call gateway_name as soon as it is. No secrets or personal data.';
+
     /**
      * @return list<array<string, mixed>>
      */
@@ -31,14 +33,29 @@ final class GatewayTools
             [
                 'name' => 'gateway_use',
                 'title' => 'Use a profile',
-                'description' => 'Pick the profile (or profiles) this session uses. Its servers\' tools are then listed as <server>__<tool>; the answer names them and gives the servers\' instructions.',
+                'description' => 'Pick the profile (or profiles) this session uses. Give session_name too, so the user can tell their sessions apart. The servers\' tools are then listed as <server>__<tool>; the answer names them and gives the servers\' instructions.',
                 'inputSchema' => [
                     'type' => 'object',
-                    'properties' => ['profile' => [
-                        'description' => 'One profile name, or a list of names to join.',
-                        'anyOf' => [['type' => 'string'], ['type' => 'array', 'items' => ['type' => 'string']]],
-                    ]],
+                    'properties' => [
+                        'profile' => [
+                            'description' => 'One profile name, or a list of names to join.',
+                            'anyOf' => [['type' => 'string'], ['type' => 'array', 'items' => ['type' => 'string']]],
+                        ],
+                        'session_name' => ['type' => 'string', 'description' => self::NAME],
+                    ],
                     'required' => ['profile'],
+                ],
+                'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
+                '_meta' => $meta,
+            ],
+            [
+                'name' => 'gateway_name',
+                'title' => 'Name this session',
+                'description' => 'Give this session a name, or a new one when its work changes. The user sees it in the gateway\'s screen, where several sessions run side by side.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => ['name' => ['type' => 'string', 'description' => self::NAME]],
+                    'required' => ['name'],
                 ],
                 'annotations' => ['readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false],
                 '_meta' => $meta,

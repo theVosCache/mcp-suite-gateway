@@ -30,11 +30,12 @@ final class McpSession
 
     /**
      * @param  list<string>  $arguments
+     * @param  array<string, string|false>  $environment  false: not set
      */
-    public function __construct(string $home, array $arguments = [])
+    public function __construct(string $home, array $arguments = [], array $environment = [], ?string $workingFolder = null)
     {
         $this->input = new InputStream;
-        $this->process = new Process([PHP_BINARY, GatewayProcesses::binary(), 'mcp', ...$arguments], null, ['MCP_GATEWAY_HOME' => $home], null, null);
+        $this->process = new Process([PHP_BINARY, GatewayProcesses::binary(), 'mcp', ...$arguments], $workingFolder, ['MCP_GATEWAY_HOME' => $home, 'CLAUDE_PROJECT_DIR' => false, ...$environment], null, null);
         $this->process->setInput($this->input);
         $this->process->start();
     }
