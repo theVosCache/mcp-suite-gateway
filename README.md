@@ -24,7 +24,7 @@ Then one entry in the client: `{"command": "mcp-gateway", "args": ["mcp"]}`. A s
 `gateway_use` tool and gets that profile's tools as `<server>__<tool>`. The AI also
 gives its session a name, so several sessions next to each other can be told apart. `mcp-gateway tui` shows and manages it all
 (sessions, servers, profiles, secrets, logins, logs); `status`, `session:list` and `log:tail` do the same on the
-command line.
+command line. The service starts by itself; `serve:stop` stops it.
 
 ## Develop
 

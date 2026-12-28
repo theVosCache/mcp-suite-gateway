@@ -71,7 +71,7 @@ jobs:
           grep -q 'not set up yet' <<< "${refused}"
           ./builds/mcp-gateway setup --timezone=UTC --no-interaction
           ./builds/mcp-gateway status
-          ./builds/mcp-gateway stop
+          ./builds/mcp-gateway serve:stop
 
       - name: Keep the PHAR (manual runs)
         if: github.ref_type != 'tag'
