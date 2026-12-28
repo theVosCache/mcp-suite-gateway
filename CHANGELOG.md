@@ -5,6 +5,8 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-28
+
 ### Changed
 - TUI: the Overview tab shows only sessions that made a call (or were opened) in the last 15 minutes, nine at most, and
   counts the others. The Sessions tab still has all of them.
