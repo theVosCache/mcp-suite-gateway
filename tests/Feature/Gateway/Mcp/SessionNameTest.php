@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Tests\Support\FakeHttpUpstream;
 use Tests\Support\GatewayProcesses as Gateway;
 use Tests\Support\McpSession;
 
@@ -111,6 +112,88 @@ it('writes the name and the folder in no log', function (): void {
     $logs = implode('', array_map(fn (string $file): string => (string) file_get_contents($file), (array) glob($this->home.'/log/*')));
 
     expect($logs)->toContain('"tool":"echo"')->not->toContain('marker-');
+});
+
+it('tells a stdio server the name of the session with each call, also a new one', function (): void {
+    $session = new McpSession($this->home);
+    $session->initialize();
+    $session->call('gateway_use', ['profile' => 'personal']);
+    $unnamed = $session->text('fake__meta');
+    $session->call('gateway_name', ['name' => 'Bestellingen België']);
+    $named = $session->text('fake__meta');
+    $session->call('gateway_name', ['name' => 'Invoices']);
+    $renamed = $session->text('gateway_call', ['server' => 'fake', 'tool' => 'meta']);
+    $progress = $session->request('tools/call', ['name' => 'fake__meta', 'arguments' => new stdClass, '_meta' => ['progressToken' => 0]])['result']['content'][0]['text'];
+
+    expect($unnamed)->toBe('null')
+        ->and($named)->toBe('{"mcp-gateway/session-name":"Bestellingen België"}')
+        ->and($renamed)->toBe('{"mcp-gateway/session-name":"Invoices"}')
+        ->and($progress)->toBe('{"progressToken":0,"mcp-gateway/session-name":"Invoices"}');
+});
+
+it('gives a server on the newest protocol the name and the progress token next to its other _meta', function (): void {
+    $cli = Gateway::client($this->home);
+    $server = fakeServer($this->home, 'new');
+    $cli->call('server.add', [...$server, 'args' => [...$server['args'], '--discover']]);
+    $cli->call('profile.add', ['name' => 'new', 'servers' => ['new']]);
+    $session = new McpSession($this->home);
+    $session->initialize();
+    $session->call('gateway_use', ['profile' => 'new', 'session_name' => 'Orders']);
+    $meta = json_decode($session->request('tools/call', ['name' => 'new__meta', 'arguments' => new stdClass, '_meta' => ['progressToken' => 'p-1']])['result']['content'][0]['text'], true);
+    $session->notifications = [];
+    $session->request('tools/call', ['name' => 'new__progress', 'arguments' => new stdClass, '_meta' => ['progressToken' => 'p-2']]);
+
+    expect($meta)->toMatchArray(['mcp-gateway/session-name' => 'Orders', 'progressToken' => 'p-1', 'io.modelcontextprotocol/protocolVersion' => '2026-07-28'])
+        ->and($meta)->not->toHaveKey('0')
+        ->and($session->notification('notifications/progress')['params']['progressToken'])->toBe('p-2');
+});
+
+it('cleans in the service what a worker reports, and what a client says of its folder', function (): void {
+    $session = new McpSession($this->home, [], ['CLAUDE_PROJECT_DIR' => "/code/a\e[31m\nb"]);
+    $session->initialize("cl\e]0;x\x07ient\n");
+    $id = ($this->sessions)()[0]['id'];
+    $worker = Gateway::client($this->home, 'worker', ['session' => $id]);
+    $worker->call('worker.session', ['session' => $id, 'name' => "Or\e[2Jders\n"]);
+    $worker->call('call.started', ['session' => $id, 'server' => 'fake', 'tool' => "to\e[2Jol\nx"]);
+    $running = ($this->sessions)()[0];
+    $worker->call('call.log', ['session' => $id, 'server' => 'fake', 'tool' => "to\e[2Jol\nx", 'ok' => true, 'duration_ms' => 1]);
+    $ended = ($this->sessions)()[0];
+
+    expect($running)->toMatchArray(['name' => 'Orders', 'folder' => '/code/a b', 'client' => 'client'])
+        ->and($running['running']['tool'])->toBe('tool x')
+        ->and($ended['recent_calls'][0]['tool'])->toBe('tool x')
+        ->and((string) file_get_contents($this->home.'/log/calls.jsonl'))->toContain('"tool":"tool x"');
+});
+
+it('opens a session in a folder that is not valid UTF-8', function (): void {
+    $session = new McpSession($this->home, [], ['CLAUDE_PROJECT_DIR' => "/code/caf\xE9"]);
+    $session->initialize();
+
+    expect(($this->sessions)()[0]['folder'])->toBe('/code/caf?');
+});
+
+it('shows a name with tags as it is on the command line', function (): void {
+    $session = new McpSession($this->home);
+    $session->initialize();
+    $session->call('gateway_name', ['name' => 'Fix <info> <href=http://x>it</>']);
+    $table = Gateway::cli($this->home, ['session:list', '--ansi'])->getOutput();
+    $json = Gateway::cli($this->home, ['session:list', '--json', '--ansi'])->getOutput();
+
+    expect($table)->toContain('Fix <info> <href=http://x>it</>')
+        ->and(json_decode($json, true)['sessions'][0]['name'])->toBe('Fix <info> <href=http://x>it</>');
+});
+
+it('does not tell an HTTP server the name', function (): void {
+    $http = new FakeHttpUpstream('right-token-1234');
+    $cli = Gateway::client($this->home);
+    $cli->call('secret.set', ['name' => 'web-token', 'value' => 'right-token-1234']);
+    $cli->call('server.add', ['name' => 'web', 'type' => 'http', 'url' => $http->url, 'auth' => ['bearer' => 'secret:web-token']]);
+    $cli->call('profile.add', ['name' => 'web', 'servers' => ['web']]);
+    $session = new McpSession($this->home);
+    $session->initialize();
+    $session->call('gateway_use', ['profile' => 'web', 'session_name' => 'Orders']);
+
+    expect($session->text('web__meta'))->toBe('null');
 });
 
 it('lists the names on the command line', function (): void {

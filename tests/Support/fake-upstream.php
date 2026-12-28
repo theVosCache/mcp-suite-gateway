@@ -14,6 +14,7 @@ declare(strict_types=1);
  *   recall       returns what this process remembered
  *   pid          returns this process's pid
  *   args         returns its arguments exactly as they came (empty objects stay {})
+ *   meta         returns the _meta of its call
  *   nested       returns structuredContent with an empty object in it
  *   later        answers at once, then sends tools/list_changed `seconds` later (stdio)
  *   progress     sends two notifications/progress for the call's progressToken before its answer
@@ -38,6 +39,7 @@ function fake_tools(): array
         ['name' => 'recall', 'description' => 'Returns the kept value.', 'inputSchema' => $object, 'annotations' => ['readOnlyHint' => true]],
         ['name' => 'pid', 'description' => 'Returns the process id.', 'inputSchema' => $object, 'annotations' => ['readOnlyHint' => true]],
         ['name' => 'args', 'description' => 'Returns its arguments as they came.', 'inputSchema' => ['type' => 'object', 'properties' => ['filter' => ['type' => 'object', 'properties' => new stdClass]]], '_meta' => new stdClass],
+        ['name' => 'meta', 'description' => 'Returns the _meta of its call.', 'inputSchema' => $object],
         ['name' => 'nested', 'description' => 'Returns an empty object inside structuredContent.', 'inputSchema' => $object, 'outputSchema' => ['type' => 'object', 'properties' => ['empty' => ['type' => 'object']]]],
         ['name' => 'later', 'description' => 'Sends tools/list_changed later.', 'inputSchema' => ['type' => 'object', 'properties' => ['seconds' => ['type' => 'number']]]],
         ['name' => 'progress', 'description' => 'Reports progress.', 'inputSchema' => $object],
@@ -72,6 +74,12 @@ function fake_handle(array $msg, callable $send, ?callable $read = null): void
                 'serverInfo' => ['name' => 'fake-upstream', 'version' => '0.0.1'],
                 'instructions' => 'Fake upstream for the gateway tests.',
             ]]);
+            break;
+        case 'server/discover':
+            // Only with --discover: a server on the protocol without an initialize (2026-07-28).
+            $send(in_array('--discover', $_SERVER['argv'] ?? [], true)
+                ? ['jsonrpc' => '2.0', 'id' => $id, 'result' => ['supportedVersions' => ['2026-07-28'], 'capabilities' => ['tools' => new stdClass], 'resultType' => 'complete']]
+                : ['jsonrpc' => '2.0', 'id' => $id, 'error' => ['code' => -32601, 'message' => 'Method not found']]);
             break;
         case 'ping':
             $send(['jsonrpc' => '2.0', 'id' => $id, 'result' => new stdClass]);
@@ -118,6 +126,9 @@ function fake_handle(array $msg, callable $send, ?callable $read = null): void
                 case 'args':
                     $raw = json_decode($GLOBALS['fake_raw'] ?? '{}', false);
                     $send(fake_text($id, json_encode($raw->params->arguments ?? new stdClass, JSON_UNESCAPED_SLASHES)));
+                    break;
+                case 'meta':
+                    $send(fake_text($id, json_encode($msg['params']['_meta'] ?? null, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)));
                     break;
                 case 'later':
                     $GLOBALS['fake_scheduled'][] = [microtime(true) + (float) ($args['seconds'] ?? 1), ['jsonrpc' => '2.0', 'method' => 'notifications/tools/list_changed']];

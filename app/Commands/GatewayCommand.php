@@ -6,6 +6,7 @@ namespace App\Commands;
 
 use Illuminate\Console\Command;
 use RuntimeException;
+use Symfony\Component\Console\Output\OutputInterface;
 use TheVosCache\McpSuite\Service\Client\ServiceClient;
 use TheVosCache\McpSuite\Service\Server\ServiceDefinition;
 use TheVosCache\McpSuite\Service\Server\ServiceError;
@@ -61,7 +62,7 @@ abstract class GatewayCommand extends Command
      */
     protected function json(array $data): void
     {
-        $this->line((string) json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        $this->getOutput()->writeln((string) json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), OutputInterface::OUTPUT_RAW);
     }
 
     private function client(): ServiceClient

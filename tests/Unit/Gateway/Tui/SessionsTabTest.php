@@ -50,6 +50,13 @@ it('shows the sessions as cards and all of the chosen one next to them', functio
         ->not->toContain('Allowed');
 });
 
+it('keeps a long name inside its pane', function (string $name, int $width): void {
+    $lines = explode("\n", Render::text(sessionsTab(new FakeBackend([listedSession(1, ['name' => $name])]))->build(), $width, 20));
+
+    expect(array_unique(array_map(mb_strwidth(...), $lines)))->toBe([$width])
+        ->and($lines[0])->toEndWith('╮');
+})->with(['long' => [str_repeat('n', 40), 72], 'wide' => [str_repeat('界', 20), 61]]);
+
 it('says which profiles are allowed only when the session is limited', function (): void {
     expect(Render::text(sessionsTab(new FakeBackend([listedSession(1, ['allow' => ['mdv', 'ops']])]))->build(), 120, 24))->toMatch('/Allowed +mdv, ops/');
 });

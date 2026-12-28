@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Commands;
 
 use App\Gateway\SessionName;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 
 final class SessionListCommand extends GatewayCommand
 {
@@ -30,9 +31,10 @@ final class SessionListCommand extends GatewayCommand
         }
         $this->table(['Session', 'Name', 'Folder', 'Client', 'Profile', 'Connected', 'Started', 'Last call'], array_map(fn (array $session): array => [
             $session['id'],
-            $session['name'] ?? '-',
-            SessionName::folder($session) ?? '-',
-            $session['client'] ?? '?',
+            // An AI or a client wrote these: no tags of the console.
+            OutputFormatter::escape($session['name'] ?? '-'),
+            OutputFormatter::escape(SessionName::folder($session) ?? '-'),
+            OutputFormatter::escape($session['client'] ?? '?'),
             $session['profile'] ?? '-',
             implode(', ', $session['connected']),
             $session['started_at'],

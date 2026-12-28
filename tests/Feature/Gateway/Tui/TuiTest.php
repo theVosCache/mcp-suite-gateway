@@ -155,6 +155,33 @@ it('shows on the overview that a session works, and when it is done', function (
         ->and($done)->toMatch('/✓ fake +slow +just now/u');
 });
 
+it('loads everything again after the service restarted', function (): void {
+    $session = new McpSession($this->home);
+    $session->initialize();
+    $viewer = screen($this->home, $this->opened);
+    $before = until($viewer, 'Sessions  1 open');
+
+    Gateway::client($this->home)->call('service.stop');
+    Gateway::waitFor(fn (): bool => ! $session->isRunning(), 5);
+    Gateway::serve($this->home);
+    $after = until($viewer, 'Sessions  0 open', 5);
+
+    expect($before)->toContain('Sessions  1 open')->and($after)->toContain('Sessions  0 open')->toContain('No sessions.');
+});
+
+it('draws no control character that a server put in a message', function (): void {
+    $cli = Gateway::client($this->home);
+    $cli->call('server.add', fakeServer($this->home));
+    $worker = Gateway::client($this->home, 'worker');
+    $version = $worker->call('config.get')['versions']['fake'];
+    $worker->call('upstream.status', ['server' => 'fake', 'state' => 'failed', 'message' => "gone\e]0;x\x07\e[2J", 'version' => $version]);
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 2);
+    $text = until($viewer, 'gone');
+
+    expect($text)->toContain('gone')->not->toContain("\e")->not->toContain("\x07");
+});
+
 it('shows a new name within a second', function (): void {
     $session = new McpSession($this->home);
     $session->initialize();

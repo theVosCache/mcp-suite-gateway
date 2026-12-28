@@ -60,7 +60,7 @@ final class McpCommand extends Command
         $folder = $folder === false ? '' : rtrim($folder, '/');
         $home = rtrim((string) getenv('HOME'), '/');
 
-        return $folder === '' || $folder === $home || $folder === realpath($home) ? null : $folder;
+        return $folder === '' || $folder === $home || $folder === realpath($home) ? null : mb_scrub($folder, 'UTF-8');
     }
 
     /**

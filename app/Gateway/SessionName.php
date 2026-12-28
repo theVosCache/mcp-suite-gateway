@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Gateway;
 
+use Normalizer;
+
 /**
  * What a session is called on screen. An AI gives the name, so it is data: it is cleaned before it is kept.
  */
@@ -25,6 +27,8 @@ final class SessionName
         $text = mb_scrub($text, 'UTF-8');
         $text = (string) preg_replace(self::ESCAPE_CODES, '', $text);
         $text = (string) preg_replace(self::EMOJI, '', $text);
+        // An accent apart from its letter becomes one sign with it; what stays apart has no width of its own on screen.
+        $text = (string) preg_replace('/[\p{Mn}\p{Me}]/u', '', Normalizer::normalize($text) ?: $text);
         $text = trim((string) preg_replace('/[\p{C}\p{Z}]+/u', ' ', $text));
 
         return $text === '' ? null : mb_strimwidth($text, 0, $width, '…', 'UTF-8');

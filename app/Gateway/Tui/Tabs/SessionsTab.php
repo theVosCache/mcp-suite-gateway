@@ -102,15 +102,15 @@ final class SessionsTab extends ListTab
             return parent::detailPane();
         }
 
-        return Theme::pane($this->detailTitle(), BufferWidget::new(function (BufferContext $context) use ($session): void {
-            $width = $context->area->width;
+        return BufferWidget::new(function (BufferContext $context) use ($session): void {
+            $width = $context->area->width - 4;
             $lines = array_merge(...array_map(fn (string $line): array => self::wrapped($line, $width), explode("\n", $this->detail())));
-            $context->draw(ParagraphWidget::fromLines(
+            $context->draw(Theme::pane(SessionCard::cut($this->detailTitle(), $width), ParagraphWidget::fromLines(
                 ...$lines,
                 ...[Line::fromString('')],
-                ...SessionCard::calls($session, $width, $context->area->height - count($lines) - 1, $this->data->now(), true),
-            ));
-        }));
+                ...SessionCard::calls($session, $width, $context->area->height - 2 - count($lines) - 1, $this->data->now(), true),
+            )));
+        });
     }
 
     protected function detail(): string

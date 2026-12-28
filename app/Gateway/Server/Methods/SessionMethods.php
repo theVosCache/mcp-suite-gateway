@@ -79,7 +79,7 @@ final readonly class SessionMethods implements Handler
         $service = $call->service;
 
         if (is_string($call->params['client'] ?? null)) {
-            $session->client = $call->params['client'];
+            $session->client = SessionName::clean($call->params['client'], 60);
         }
         $name = SessionName::clean($call->params['name'] ?? null);
         if ($name !== null && $name !== $session->name) {

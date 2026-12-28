@@ -39,6 +39,7 @@ final class GatewayData
     private array $dirty = ['status' => true, 'sessions' => true, 'servers' => true, 'profiles' => true, 'secrets' => true, 'calls' => true, 'refresh' => true, 'gateway' => true];
 
     private const array EVENTS = [
+        'service.reconnected' => ['status', 'sessions', 'servers', 'profiles', 'secrets', 'calls', 'refresh', 'gateway'],
         'config.changed' => ['status', 'servers', 'profiles', 'gateway'],
         'session.opened' => ['status', 'sessions'],
         'session.closed' => ['status', 'sessions'],

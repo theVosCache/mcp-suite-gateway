@@ -160,7 +160,8 @@ final class SessionCard
         ]);
     }
 
-    private static function cut(string $text, int $width): string
+    /** At most $width columns, with … for what is left out. */
+    public static function cut(string $text, int $width): string
     {
         return $width < 1 ? '' : mb_strimwidth($text, 0, $width, '…', 'UTF-8');
     }

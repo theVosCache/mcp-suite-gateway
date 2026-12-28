@@ -9,6 +9,7 @@ use App\Gateway\Server\Logs\Tail;
 use App\Gateway\Server\ServiceState;
 use App\Gateway\Server\SessionRecord;
 use App\Gateway\Server\Sessions;
+use App\Gateway\SessionName;
 use TheVosCache\McpSuite\Service\Server\Call;
 use TheVosCache\McpSuite\Service\Server\Handler;
 use TheVosCache\McpSuite\Service\Server\ServiceError;
@@ -37,6 +38,12 @@ final readonly class LogMethods implements Handler
         };
     }
 
+    /** The tool's name comes from the upstream server, and goes to a log and the screen. */
+    private static function tool(Call $call): string
+    {
+        return SessionName::clean($call->string('tool'), 200) ?? '?';
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -44,7 +51,7 @@ final readonly class LogMethods implements Handler
     {
         $id = $call->string('session');
         $server = $call->string('server');
-        $tool = $call->string('tool');
+        $tool = self::tool($call);
         $this->state->sessions->get($id)?->callStarted($server, $tool, Sessions::now());
         $call->service->emit('call.started', ['session' => $id, 'server' => $server, 'tool' => $tool]);
 
@@ -64,7 +71,7 @@ final readonly class LogMethods implements Handler
             'client' => $session?->client,
             'profile' => $session?->profile,
             'server' => $call->string('server'),
-            'tool' => $call->string('tool'),
+            'tool' => self::tool($call),
             'ok' => (bool) ($call->params['ok'] ?? false),
             'duration_ms' => (int) ($call->params['duration_ms'] ?? 0),
         ];

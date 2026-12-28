@@ -218,6 +218,20 @@ it('closes a session from the CLI', function (): void {
         ->and(Gateway::waitFor(fn (): bool => ! $session->isRunning(), 3))->toBeTrue();
 });
 
+it('ends at once when it is closed during a call, with its upstream process', function (): void {
+    $session = new McpSession($this->home);
+    $session->initialize();
+    $session->call('gateway_use', ['profile' => 'personal']);
+    $session->send(['jsonrpc' => '2.0', 'id' => 900, 'method' => 'tools/call', 'params' => ['name' => 'fake__slow', 'arguments' => ['seconds' => 20]]]);
+    $cli = Gateway::client($this->home);
+    $working = Gateway::waitFor(fn (): bool => $session->isRunning() && ($cli->call('session.list')['sessions'][0]['running'] ?? null) !== null && fakeProcesses($this->home) === 1, 5);
+
+    $cli->call('session.close', ['session' => $cli->call('session.list')['sessions'][0]['id']]);
+    $gone = Gateway::waitFor(fn (): bool => ! $session->isRunning() && $cli->call('session.list')['sessions'] === [] && fakeProcesses($this->home) === 0, 3);
+
+    expect($working)->toBeTrue()->and($gone)->toBeTrue();
+});
+
 it('fills the tool cache on request', function (): void {
     $refresh = Gateway::cli($this->home, ['tools', 'fake', '--refresh']);
     $cache = json_decode((string) file_get_contents($this->home.'/cache/tools/fake.json'), true);

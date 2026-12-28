@@ -13,6 +13,8 @@ it('makes one short, plain line of what an AI wrote', function (mixed $given, ?s
     'control characters' => ["a\x00b\x7Fc\u{202E}d", 'a b c d'],
     'emoji' => ["🚀 Release\u{FE0F} 0.4.0 👍🏽", 'Release 0.4.0'],
     'accents stay' => ['Geïmporteerde orders', 'Geïmporteerde orders'],
+    'an accent apart from its letter' => ["Bestellingen Belgie\u{0308}", 'Bestellingen België'],
+    'marks without a width' => ["\u{0E17}\u{0E35}\u{0E48}", "\u{0E17}"],
     'too long' => [str_repeat('a', 200), str_repeat('a', 39).'…'],
     'wide characters count double' => [str_repeat('界', 50), str_repeat('界', 19).'…'],
     'broken UTF-8' => ["caf\xE9 work", 'caf? work'],

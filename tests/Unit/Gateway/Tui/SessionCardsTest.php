@@ -3,11 +3,17 @@
 declare(strict_types=1);
 
 use App\Gateway\Tui\Elapsed;
+use App\Gateway\Tui\GatewayData;
 use App\Gateway\Tui\LiveTimes;
 use App\Gateway\Tui\SessionCards;
+use App\Gateway\Tui\Tabs\OverviewTab;
+use App\Gateway\Tui\Tabs\SessionsTab;
 use PhpTui\Tui\Color\AnsiColor;
 use PhpTui\Tui\Position\Position;
+use Tests\Support\FakeBackend;
+use TheVosCache\McpSuite\Tui\StatusMessage;
 use TheVosCache\McpSuite\Tui\Testing\Render;
+use TheVosCache\McpSuite\Tui\TickResult;
 
 /** @param  list<array<string, mixed>>  $sessions */
 function cards(array $sessions, int $width = 100, int $height = 20): string
@@ -142,6 +148,20 @@ it('shows a failed call in red', function (): void {
 it('says how long ago', function (int $seconds, string $ago, string $clock): void {
     expect(Elapsed::ago(secondsAgo($seconds), TUI_NOW))->toBe($ago)->and(Elapsed::clock(secondsAgo($seconds), TUI_NOW))->toBe($clock);
 })->with([[-5, 'just now', '0:00'], [59, 'just now', '0:59'], [60, '1 min ago', '1:00'], [3599, '59 min ago', '59:59'], [3723, '1 h ago', '1:02:03'], [200_000, '2 d ago', '55:33:20']]);
+
+it('is drawn again by its tab as the time goes on', function (string $tab): void {
+    $now = TUI_NOW;
+    $backend = new FakeBackend([listedSession(1, ['running' => ['server' => 'fake', 'tool' => 'slow', 'at' => secondsAgo(1)]])]);
+    $tab = new $tab(new GatewayData($backend, new StatusMessage, function () use (&$now): int {
+        return $now;
+    }));
+    $tab->tick();
+    $tab->build();
+    $same = $tab->tick();
+    $now++;
+
+    expect($same)->toBe(TickResult::Idle)->and($tab->tick())->toBe(TickResult::Redraw);
+})->with([OverviewTab::class, SessionsTab::class]);
 
 it('asks for a redraw each second while a call runs, else each minute, and only on screen', function (): void {
     $idle = [listedSession(1)];

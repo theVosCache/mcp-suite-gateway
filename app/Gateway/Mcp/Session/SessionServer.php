@@ -51,6 +51,9 @@ final class SessionServer implements UpstreamHandler
 
     private const string SEPARATOR = '__';
 
+    /** In the `_meta` of a call: what the AI named its session, so a server can show the user which one it is. */
+    private const string SESSION_NAME = 'mcp-gateway/session-name';
+
     /** Claude Code names a tool mcp__<entry>__<tool> and leaves out names over 128 characters. */
     private const string ENTRY_PREFIX = 'mcp__mcp-gateway__';
 
@@ -340,8 +343,13 @@ final class SessionServer implements UpstreamHandler
         $ok = false;
         $answered = false;
         $request = ['name' => $tool, 'arguments' => $arguments];
-        if ($this->progressToken !== null) {
-            $request['_meta'] = (object) ['progressToken' => $this->progressToken];
+        $meta = array_filter([
+            'progressToken' => $this->progressToken,
+            // Only to a server on this computer: the name says what the user works on.
+            self::SESSION_NAME => $config->type === 'stdio' ? $this->name : null,
+        ], fn (string|int|null $value): bool => $value !== null);
+        if ($meta !== []) {
+            $request['_meta'] = $meta; // an array: laravel/mcp adds its own keys to it for newer servers
         }
         try {
             try {

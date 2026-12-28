@@ -18,6 +18,9 @@ final class Worker
 {
     private bool $stopping = false;
 
+    /** A message is being handled, which can take as long as an upstream's call. */
+    private bool $busy = false;
+
     private string $buffer = '';
 
     /** @var list<string> lines that came while the worker waited for the client's answer to a request */
@@ -39,12 +42,8 @@ final class Worker
     {
         if (function_exists('pcntl_async_signals')) {
             pcntl_async_signals(true);
-            pcntl_signal(SIGTERM, function (): void {
-                $this->stopping = true;
-            });
-            pcntl_signal(SIGINT, function (): void {
-                $this->stopping = true;
-            });
+            pcntl_signal(SIGTERM, $this->stop(...));
+            pcntl_signal(SIGINT, $this->stop(...));
         }
         stream_set_read_buffer($this->session, 0);
         $this->server->connect($this->send(...), $this->ask(...));
@@ -78,6 +77,16 @@ final class Worker
         }
 
         $this->upstreams->disconnectAll();
+    }
+
+    /** The user closed the session, or the service stops: also in the middle of a call. */
+    private function stop(): void
+    {
+        $this->stopping = true;
+        if ($this->busy) {
+            $this->upstreams->disconnectAll();
+            exit(0);
+        }
     }
 
     /**
@@ -117,7 +126,13 @@ final class Worker
 
             return;
         }
-        foreach ($this->server->handle($message, $raw) as $answer) {
+        $this->busy = true;
+        try {
+            $answers = $this->server->handle($message, $raw);
+        } finally {
+            $this->busy = false;
+        }
+        foreach ($answers as $answer) {
             $this->send($answer);
         }
     }

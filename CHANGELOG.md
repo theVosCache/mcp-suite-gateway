@@ -5,6 +5,20 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- A stdio server gets the name of the session with each call, in `_meta` as `mcp-gateway/session-name`, so it can show the
+  user which session it is. HTTP servers do not get it.
+
+### Fixed
+- A stdio or HTTP server on the newest protocol (2026-07-28) gets the progress token of a call again, so its progress
+  reaches the session.
+- Closing a session, or stopping the service, also works at once while a call runs. It waited until the call was done.
+- TUI: after the service restarted, an open screen went on showing the old sessions.
+- TUI: control characters in the name of a tool or client, or in a message of a server, no longer reach the terminal.
+- TUI: a long session name no longer runs out of its pane on the Sessions tab, and accents no longer shift a border.
+- `session:list` shows a name with `<tags>` as it is, also with `--json`.
+- A session in a folder whose name is not valid UTF-8 can be opened.
+
 ## [0.4.1] - 2026-12-28
 
 ### Changed
