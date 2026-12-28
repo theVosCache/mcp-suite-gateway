@@ -5,6 +5,8 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
 ### Added
 - A stdio server gets the name of the session with each call, in `_meta` as `mcp-gateway/session-name`, so it can show the
   user which session it is. HTTP servers do not get it.
