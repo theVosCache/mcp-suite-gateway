@@ -145,7 +145,7 @@ final class GatewayService extends ServiceDefinition
 
     public function serveCommand(): array
     {
-        return [...Gateway::command(), 'serve'];
+        return [...Gateway::command(), 'serve:start'];
     }
 
     public function serviceEnvironment(): array

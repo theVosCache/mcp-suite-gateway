@@ -5,6 +5,24 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- `mcp-gateway serve` and `mcp-gateway stop` are now `serve:start` and `serve:stop`, as in the other tools. The old
+  names still work, but are no longer in the list of commands. A launchd agent of an older version runs `serve`; `setup` or
+  `service:install` writes the new name.
+- `self-update` goes through the `gh` CLI when it is installed and logged in, so it no longer runs into GitHub's limit for
+  requests without a login. Without `gh` it works as before, and then says until when that limit lasts. The update to this
+  version still runs the old updater.
+- The common package is 0.4.0, the service package 0.4.1 and the TUI package 0.5.0. The home, the socket and the service
+  API stay the same.
+
+### Fixed
+- The service keeps running when the terminal of the TUI or command that started it closes, or at Ctrl+C there. Before,
+  that ended every open session. It works from the first start of the service by this version.
+
+### Updating
+- As with every update, `self-update` stops the running service, which ends the open sessions; the next command, client or
+  launchd starts the new version. Close an open `mcp-gateway tui` first: it ends with an error once the update is done.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added

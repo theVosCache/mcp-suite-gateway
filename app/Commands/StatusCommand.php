@@ -21,7 +21,7 @@ final class StatusCommand extends GatewayCommand
             return null;
         }
 
-        return "The service still runs {$release($service)} (this is {$release($mine)}): `mcp-gateway stop` and the next command, or launchd, starts the new one.";
+        return "The service still runs {$release($service)} (this is {$release($mine)}): `mcp-gateway serve:stop` and the next command, or launchd, starts the new one.";
     }
 
     public function handle(): int

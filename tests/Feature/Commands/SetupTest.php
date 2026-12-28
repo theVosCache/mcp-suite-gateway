@@ -15,7 +15,7 @@ it('saves the settings and installs the launchd agent that keeps the service run
     $plist = (string) file_get_contents($this->home.'/LaunchAgents/nl.thevoscache.mcp-gateway.plist');
 
     expect(file_get_contents($this->home.'/.env'))->toContain('MCP_GATEWAY_TIMEZONE=Europe/Amsterdam')->toContain('MCP_GATEWAY_SETUP_EXECUTED=true')
-        ->and($plist)->toContain('<string>serve</string>')->toContain('<key>KeepAlive</key>')->toContain($this->home)
+        ->and($plist)->toContain('<string>serve:start</string>')->toContain('<key>KeepAlive</key>')->toContain($this->home)
         ->and($launchctl->calls)->toContain(['bootstrap', 'gui/501', $this->home.'/LaunchAgents/nl.thevoscache.mcp-gateway.plist']);
 })->skip(PHP_OS_FAMILY !== 'Darwin', 'launchd is macOS only');
 

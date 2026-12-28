@@ -29,7 +29,7 @@ gateway's code is under `app/Gateway` (user, 2026-12-18); the tests mirror it (`
 app/Gateway/
   Gateway.php   who the tool is (`Tool`), for the packages
   Config/       config.yaml: servers and profiles (used by Server and Mcp)
-  Server/       the background service (`serve`): API methods (`Methods/`), state, sessions, tool cache (`Cache/`),
+  Server/       the background service (`serve:start`): API methods (`Methods/`), state, sessions, tool cache (`Cache/`),
                 OAuth (`OAuth/`) and its logs (`Logs/`)
   Mcp/          the MCP side: a worker per session (`Session/`) and its upstream clients (`Upstream/`)
   Tui/          `mcp-gateway tui`: screen, data, backend, and the tabs (`Tabs/`)

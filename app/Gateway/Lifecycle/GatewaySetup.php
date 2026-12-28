@@ -35,7 +35,7 @@ final class GatewaySetup implements SetupDefinition
     public function afterSetup(Command $command): bool
     {
         if (PHP_OS_FAMILY !== 'Darwin') {
-            $command->warn('No launchd here: start the service with `mcp-gateway serve`; a client starts it when it is not running.');
+            $command->warn('No launchd here: start the service with `mcp-gateway serve:start`; a client starts it when it is not running.');
 
             return true;
         }
@@ -48,6 +48,6 @@ final class GatewaySetup implements SetupDefinition
      */
     public function allowedBeforeSetup(): array
     {
-        return ['serve', 'stop'];
+        return ['serve:start', 'serve:stop', 'serve', 'stop'];
     }
 }

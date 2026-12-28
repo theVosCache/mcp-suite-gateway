@@ -36,7 +36,7 @@ final class GatewayProcesses
      */
     public static function serve(string $home, array $environment = []): Process
     {
-        $process = new Process([PHP_BINARY, self::binary(), 'serve'], null, ['MCP_GATEWAY_HOME' => $home, ...$environment]);
+        $process = new Process([PHP_BINARY, self::binary(), 'serve:start'], null, ['MCP_GATEWAY_HOME' => $home, ...$environment]);
         $process->start();
         self::$started[] = $process;
         self::$homes[] = $home;
@@ -67,11 +67,12 @@ final class GatewayProcesses
      * Starts the CLI without waiting for it.
      *
      * @param  list<string>  $arguments
+     * @param  array<string, string>  $environment
      */
-    public static function startCli(string $home, array $arguments): Process
+    public static function startCli(string $home, array $arguments, array $environment = []): Process
     {
         self::$homes[] = $home;
-        $process = new Process([PHP_BINARY, self::binary(), ...$arguments], null, ['MCP_GATEWAY_HOME' => $home], null, 60);
+        $process = new Process([PHP_BINARY, self::binary(), ...$arguments], null, ['MCP_GATEWAY_HOME' => $home, ...$environment], null, 60);
         $process->start();
         self::$started[] = $process;
 
