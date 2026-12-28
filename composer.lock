@@ -7920,7 +7920,7 @@
             "version": "0.4.0",
             "source": {
                 "type": "git",
-                "url": "git@github.com:theVosCache/mcp-suite-package-common.git",
+                "url": "https://github.com/theVosCache/mcp-suite-package-common.git",
                 "reference": "04bcd7480b9e654a43e2802ae591caf66032fb85"
             },
             "dist": {
@@ -7975,7 +7975,7 @@
             "version": "0.4.1",
             "source": {
                 "type": "git",
-                "url": "git@github.com:theVosCache/mcp-suite-package-service.git",
+                "url": "https://github.com/theVosCache/mcp-suite-package-service.git",
                 "reference": "50626b0e83b12c42984ad3cef696ebfb798e65f8"
             },
             "dist": {
@@ -8026,7 +8026,7 @@
             "version": "0.5.0",
             "source": {
                 "type": "git",
-                "url": "git@github.com:theVosCache/mcp-suite-package-tui.git",
+                "url": "https://github.com/theVosCache/mcp-suite-package-tui.git",
                 "reference": "bdd25676901310de5506797d5f375e58c674ee2d"
             },
             "dist": {

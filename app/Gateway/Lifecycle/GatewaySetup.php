@@ -48,6 +48,6 @@ final class GatewaySetup implements SetupDefinition
      */
     public function allowedBeforeSetup(): array
     {
-        return ['serve:start', 'serve:stop', 'serve'];
+        return ['serve:start', 'serve:stop', 'serve', 'stop'];
     }
 }

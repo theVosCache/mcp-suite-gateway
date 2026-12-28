@@ -6,8 +6,9 @@ versions follow [semantic versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
-- `mcp-gateway serve` and `mcp-gateway stop` are now `serve:start` and `serve:stop`, as in the other tools. `serve` still
-  works, for a launchd agent of an older version; `setup` or `service:install` writes the new name. `stop` is gone.
+- `mcp-gateway serve` and `mcp-gateway stop` are now `serve:start` and `serve:stop`, as in the other tools. The old
+  names still work, but are no longer in the list of commands. A launchd agent of an older version runs `serve`; `setup` or
+  `service:install` writes the new name.
 - `self-update` goes through the `gh` CLI when it is installed and logged in, so it no longer runs into GitHub's limit for
   requests without a login. Without `gh` it works as before, and then says until when that limit lasts. The update to this
   version still runs the old updater.

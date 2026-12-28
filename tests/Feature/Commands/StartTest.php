@@ -30,8 +30,8 @@ it('leaves the terminal of the command that started the service, so closing it d
     expect(posix_getsid($pid))->toBe($pid)->not->toBe(posix_getsid(posix_getpid()));
 });
 
-it('still runs the service under its old name, for the launchd agent of an older version', function (): void {
-    $process = Gateway::startCli($this->home, ['serve'], ['MCP_GATEWAY_SETUP_EXECUTED' => 'false']);
+it('runs the service before setup, under its old name too, as launchd starts it while setup is still running', function (string $name): void {
+    $process = Gateway::startCli($this->home, [$name], ['MCP_GATEWAY_SETUP_EXECUTED' => 'false']);
     Gateway::waitFor(fn (): bool => file_exists(Gateway::socket($this->home)) || ! $process->isRunning(), 10.0);
 
     expect(Gateway::client($this->home)->call('status')['pid'])->toBe($process->getPid())
@@ -41,4 +41,14 @@ it('still runs the service under its old name, for the launchd agent of an older
 
     expect(Gateway::waitFor(fn (): bool => ! $process->isRunning(), 5.0))->toBeTrue()
         ->and(file_exists(Gateway::socket($this->home)))->toBeFalse();
-});
+})->with(['serve:start', 'serve']);
+
+it('stops the service before setup, under its old name too', function (string $name): void {
+    $service = Gateway::serve($this->home);
+
+    $stop = Gateway::cli($this->home, [$name], ['MCP_GATEWAY_SETUP_EXECUTED' => 'false']);
+
+    expect($stop->getExitCode())->toBe(0)
+        ->and($stop->getOutput())->toContain('Stopped the mcp-gateway service.')
+        ->and(Gateway::waitFor(fn (): bool => ! $service->isRunning(), 5.0))->toBeTrue();
+})->with(['serve:stop', 'stop']);
