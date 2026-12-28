@@ -5,6 +5,8 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-28
+
 ### Changed
 - `mcp-gateway serve` and `mcp-gateway stop` are now `serve:start` and `serve:stop`, as in the other tools. The old
   names still work, but are no longer in the list of commands. A launchd agent of an older version runs `serve`; `setup` or
