@@ -63,9 +63,10 @@ it('shows more calls when there is room, eight at most', function (): void {
 it('shows or counts every session, and never half a card', function (int $width, int $height, int $count): void {
     $text = cards(array_map(listedSession(...), range(1, $count)), $width, $height);
     preg_match_all('/Session \d+/', $text, $names);
-    $more = preg_match('/… (\d+) more on the Sessions tab/', $text, $rest) === 1 ? (int) $rest[1] : 0;
+    $more = preg_match('/… (\d+) more \(Sessions tab\)/', $text, $rest) === 1 ? (int) $rest[1] : 0;
 
     expect(count($names[0]) + $more)->toBe($count)
+        ->and(count($names[0]))->toBeLessThanOrEqual(9)
         ->and(count(array_unique($names[0])))->toBe(count($names[0]))
         ->and(substr_count($text, '╭'))->toBe(substr_count($text, '╰'))
         ->and(substr_count($text, '╮'))->toBe(substr_count($text, '╯'))
@@ -73,7 +74,7 @@ it('shows or counts every session, and never half a card', function (int $width,
 })->with([200, 118, 80, 43])->with([30, 17, 7, 5, 4])->with([1, 4, 10, 30]);
 
 it('keeps the order in which sessions opened, also when it shows the active ones only', function (): void {
-    $sessions = array_map(fn (int $number): array => listedSession($number, ['last_call_at' => secondsAgo(1000 + $number)]), range(1, 9));
+    $sessions = array_map(fn (int $number): array => listedSession($number, ['last_call_at' => secondsAgo(100 + $number)]), range(1, 9));
     $sessions[8]['running'] = ['server' => 'fake', 'tool' => 'slow', 'at' => secondsAgo(3)];
     $sessions[4]['last_call_at'] = secondsAgo(1);
     preg_match_all('/Session \d/', cards($sessions, 100, 11), $shown);
@@ -94,6 +95,38 @@ it('has a line for each session instead of one row of cards that leaves some out
         ->and(cards([listedSession(1)], 80, $height))->toContain('╭Session 1')->toContain('✓ fake')
         ->and(cards($three, 80, 15))->toContain('╭Session 3');
 })->with([5, 9, 10]);
+
+it('only counts the sessions without a call for fifteen minutes', function (): void {
+    $sessions = [
+        listedSession(1, ['last_call_at' => secondsAgo(899)]),
+        listedSession(2, ['last_call_at' => secondsAgo(900)]),
+        listedSession(3, ['last_call_at' => null, 'started_at' => secondsAgo(899)]),
+        listedSession(4, ['last_call_at' => null, 'started_at' => secondsAgo(900)]),
+        listedSession(5, ['last_call_at' => secondsAgo(5000), 'running' => ['server' => 'fake', 'tool' => 'slow', 'at' => secondsAgo(4000)]]),
+    ];
+    foreach ([[120, 30], [80, 6]] as [$width, $height]) {
+        $text = cards($sessions, $width, $height);
+        preg_match_all('/Session \d/', $text, $shown);
+
+        expect($shown[0])->toBe(['Session 1', 'Session 3', 'Session 5'])->and($text)->toContain('… 2 without calls for 15 minutes (Sessions tab)');
+    }
+});
+
+it('shows nine sessions at most, three next to each other', function (): void {
+    $sessions = [...array_map(fn (int $number): array => listedSession($number, ['last_call_at' => secondsAgo(500 - $number)]), range(1, 12)), listedSession(13, ['last_call_at' => secondsAgo(2000)])];
+    $text = cards($sessions, 220, 50);
+    preg_match_all('/Session \d+/', $text, $shown);
+
+    expect($shown[0])->toBe(array_map(fn (int $number): string => "Session {$number}", range(4, 12)))
+        ->and($text)->toContain('… 3 more, 1 without calls for 15 minutes (Sessions tab)')
+        ->and(substr_count(explode("\n", $text)[0], '╭'))->toBe(3);
+});
+
+it('says so when no session made a call lately', function (): void {
+    $quiet = fn (int $number): array => listedSession($number, ['last_call_at' => secondsAgo(2000)]);
+
+    expect(cards(array_map($quiet, range(1, 16)), 120, 30))->toContain('No calls in the last 15 minutes. The Sessions tab has all sessions: 16.')->not->toContain('Session 1');
+});
 
 it('says when there are no sessions', function (): void {
     expect(cards([]))->toContain('No sessions.');

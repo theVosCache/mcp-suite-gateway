@@ -10,6 +10,7 @@ use App\Gateway\Tui\Tabs\ProfilesTab;
 use App\Gateway\Tui\Tabs\SecretsTab;
 use App\Gateway\Tui\Tabs\ServersTab;
 use App\Gateway\Tui\Tabs\SessionsTab;
+use Closure;
 use TheVosCache\McpSuite\Tui\StatusMessage;
 use TheVosCache\McpSuite\Tui\TabbedViewer;
 use TheVosCache\McpSuite\Tui\TimingLog;
@@ -19,10 +20,13 @@ use TheVosCache\McpSuite\Tui\TimingLog;
  */
 final class GatewayScreen
 {
-    public static function viewer(Backend $backend, ?TimingLog $timing = null): TabbedViewer
+    /**
+     * @param  (Closure(): int)|null  $clock  the time now (tests set their own)
+     */
+    public static function viewer(Backend $backend, ?TimingLog $timing = null, ?Closure $clock = null): TabbedViewer
     {
         $status = new StatusMessage;
-        $data = new GatewayData($backend, $status);
+        $data = new GatewayData($backend, $status, $clock);
 
         return new TabbedViewer('mcp-gateway', fn (): array => [
             new OverviewTab($data),

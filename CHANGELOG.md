@@ -5,6 +5,13 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- TUI: the Overview tab shows only sessions that made a call (or were opened) in the last 15 minutes, nine at most, and
+  counts the others. The Sessions tab still has all of them.
+
+### Fixed
+- TUI: at some widths of the screen the "Servers" block on the Overview had empty lines and left servers out.
+
 ## [0.4.0] - 2026-12-26
 
 ### Added

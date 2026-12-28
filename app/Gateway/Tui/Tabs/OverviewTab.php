@@ -116,7 +116,9 @@ final class OverviewTab implements Tab
         $fits = count($servers) <= $columns * $maxLines;
         $shown = $fits ? $servers : array_slice($servers, 0, $columns * ($maxLines - 1));
         $cells = array_map(fn (array $server): array => self::serverCell($server, $nameWidth, $labelWidth), $shown);
-        $lines = array_map(fn (array $row): Line => Line::fromSpans(...array_merge(...$row)), array_chunk($cells, $columns));
+        // Only between the columns: a line that is wider than the pane goes on in the next one, and pushes the last ones out.
+        $gap = Span::fromString(str_repeat(' ', self::COLUMN_GAP));
+        $lines = array_map(fn (array $row): Line => Line::fromSpans(...array_slice(array_merge(...array_map(fn (array $cell): array => [$gap, ...$cell], $row)), 1)), array_chunk($cells, $columns));
 
         return $fits ? $lines : [...$lines, self::restLine(array_slice($servers, count($shown)), $shown === [])];
     }
@@ -158,7 +160,7 @@ final class OverviewTab implements Tab
         return [
             $status->marker(),
             Span::styled(' '.mb_str_pad($name, $nameWidth).'  ', $nameStyle),
-            Span::styled(mb_str_pad($status->label(), $labelWidth + self::COLUMN_GAP), $labelStyle),
+            Span::styled(mb_str_pad($status->label(), $labelWidth), $labelStyle),
         ];
     }
 

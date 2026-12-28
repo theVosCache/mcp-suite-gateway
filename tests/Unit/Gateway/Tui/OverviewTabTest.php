@@ -38,11 +38,11 @@ it('shows a card for each session under the servers, and how many work', functio
 it('keeps the whole screen in order at every size', function (int $width, int $height, int $sessions, int $servers): void {
     $list = $sessions === 0 ? [] : array_map(listedSession(...), range(1, $sessions));
     $upstreams = array_map(fn (int $number): array => ['name' => "server-{$number}", 'type' => 'stdio', 'connection' => ['state' => 'connected']], range(1, $servers));
-    $viewer = GatewayScreen::viewer(new FakeBackend($list, $upstreams));
+    $viewer = GatewayScreen::viewer(new FakeBackend($list, $upstreams), clock: fn (): int => TUI_NOW);
     $viewer->tick();
     $text = Render::text($viewer->build(), $width, $height);
     preg_match_all('/Session \d+/', $text, $names);
-    $more = preg_match('/… (\d+) more on the Sessions tab/', $text, $rest) === 1 ? (int) $rest[1] : 0;
+    $more = preg_match('/… (\d+) more \(Sessions tab\)/', $text, $rest) === 1 ? (int) $rest[1] : 0;
     $lines = explode("\n", $text);
 
     expect(count($names[0]) + $more)->toBe($sessions)
@@ -57,6 +57,14 @@ it('shows every server with its status between "Needs you" and the calls, proble
     $text = Render::text(overview(['notes' => 'connected', 'idle' => null, 'crm' => 'login', 'busy' => 'checking', 'gone' => 'failed'])->build(), 80, 30);
 
     expect($text)->toMatch('/Needs you.*Servers─.*● gone +not connected.*● crm +needs a login or secret.*● notes +connected.*● idle +not checked yet.*● busy +checking….*╭Sessions/su');
+});
+
+it('shows every server at every width', function (): void {
+    $names = ['conneqt-cli', 'conneqt', 'conneqt-monitoring', 'traceway', 'open-design', 'ai-bus-dev', 'toggl-multi-timer-dev', 'ai-bus', 'toggle-multi-timer', 'gh-runner'];
+    $tab = overview(array_fill_keys($names, 'connected'));
+    $wrong = array_filter(range(60, 220), fn (int $width): bool => substr_count(Render::text($tab->build(), $width, 40), '●') !== 10);
+
+    expect($wrong)->toBe([]);
 });
 
 it('colours the problems, and not a server nothing is known of', function (): void {
