@@ -5,6 +5,8 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-29
+
 ### Changed
 - Versions are plain `X.Y.Z`, without a build number: `mcp-gateway --version` shows `mcp-gateway 0.6.1` instead of
   `mcp-gateway 0.6.0+2026.12.28.3`. A local build is the next patch as `X.Y.Z-dev`. `self-update` from an older version
