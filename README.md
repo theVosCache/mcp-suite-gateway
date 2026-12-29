@@ -43,3 +43,7 @@ In a checkout the home is `storage/mcp-gateway`; the PHAR uses `~/.mcp-gateway`.
 ```bash
 php mcp-gateway build   # builds/mcp-gateway, the next patch as X.Y.Z-dev (on a clean version tag: X.Y.Z)
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE).

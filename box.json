@@ -7,6 +7,7 @@
     ],
     "files": [
         "composer.json",
+        "LICENSE",
         ".env.example"
     ],
     "exclude-composer-files": false,
