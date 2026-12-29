@@ -19,7 +19,7 @@ validation points; the service API in `service_api_v1.md`) before working here. 
 - `./vendor/bin/pest` and `composer check` (Pint, Larastan level 8, Rector dry-run) must pass before anything is
   reported as done. CI runs both on PHP 8.3, 8.4 and 8.5.
 - `./vendor/bin/pint` formats; `./vendor/bin/rector` applies Rector's changes (never in CI).
-- `php mcp-gateway build` builds the PHAR; commit `builds/.build-number`.
+- `php mcp-gateway build` builds the PHAR: `X.Y.Z` on a clean checkout of a version tag, else the next patch as `X.Y.Z-dev`.
 
 ## Layout
 Laravel Zero's own folders stay where they are: `app/Commands` (every command), `app/Console`, `app/Providers`. The
