@@ -5,6 +5,12 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Versions are plain `X.Y.Z`, without a build number: `mcp-gateway --version` shows `mcp-gateway 0.6.1` instead of
+  `mcp-gateway 0.6.0+2026.12.28.3`. A local build is the next patch as `X.Y.Z-dev`. `self-update` from an older version
+  works as before.
+- The common package is 0.5.0. A release no longer commits a build number to master.
+
 ## [0.6.0] - 2026-12-28
 
 ### Changed
