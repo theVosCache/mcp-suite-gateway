@@ -43,7 +43,7 @@ final readonly class ConfigMethods implements Handler
     public function methods(): array
     {
         return [
-            'server.list', 'server.add', 'server.update', 'server.remove',
+            'server.list', 'server.add', 'server.update', 'server.group', 'server.remove',
             'profile.list', 'profile.add', 'profile.update', 'profile.remove',
         ];
     }
@@ -59,6 +59,7 @@ final readonly class ConfigMethods implements Handler
                 'server.update' => isset($call->params['new_name']) && $call->params['new_name'] !== $call->params['name']
                     ? $this->renameServer($call, $config)
                     : $this->addServer($call, $config, true),
+                'server.group' => $this->groupServer($call, $config),
                 'server.remove' => $this->removeServer($call, $config),
                 'profile.list' => ['profiles' => self::profiles($config)],
                 'profile.add' => $this->addProfile($call, $config, false),
@@ -87,9 +88,15 @@ final readonly class ConfigMethods implements Handler
         return [
             'name' => $server->name,
             'type' => $server->type,
+            'group' => $server->group,
             ...($server->type === 'stdio' ? ['command' => $server->command, 'args' => $server->args] : ['url' => $server->url]),
             'auth' => $server->authKind(),
             'secrets' => $server->secretNames(),
+            'filter' => match (true) {
+                $server->toolsOnly !== null => ['only' => $server->toolsOnly],
+                $server->toolsExcept !== null => ['except' => $server->toolsExcept],
+                default => null,
+            },
             'login' => null,
             'tools' => null,
             'tool_names' => null,
@@ -116,9 +123,7 @@ final readonly class ConfigMethods implements Handler
     private function addServer(Call $call, GatewayConfig $config, bool $update): array
     {
         $name = $call->string('name');
-        $data = $call->params;
-        unset($data['name'], $data['new_name']);
-        $server = ServerConfig::fromArray($name, $data);
+        $server = ServerConfig::fromArray($name, self::settings($call, $config->servers[$name] ?? null));
 
         $exists = isset($config->servers[$name]);
         if ($update && ! $exists) {
@@ -134,6 +139,39 @@ final readonly class ConfigMethods implements Handler
     }
 
     /**
+     * The settings a server gets: the ones given, and of the others only those `keep` names, as the server has them now.
+     *
+     * @return array<mixed>
+     */
+    private static function settings(Call $call, ?ServerConfig $old): array
+    {
+        $given = $call->params;
+        $keep = $given['keep'] ?? [];
+        unset($given['name'], $given['new_name'], $given['keep']);
+        if (! is_array($keep) || array_filter($keep, fn (mixed $setting): bool => ! in_array($setting, ServerConfig::KEYS, true)) !== []) {
+            throw ServiceError::invalid("'keep' is a list of settings: ".implode(', ', ServerConfig::KEYS).'.');
+        }
+
+        return [...array_intersect_key($old?->toArray() ?? [], array_flip($keep)), ...$given];
+    }
+
+    /**
+     * Only the group: everything else of the server stays, also what is known of its connection.
+     *
+     * @return array<string, mixed>
+     */
+    private function groupServer(Call $call, GatewayConfig $config): array
+    {
+        $name = $call->string('name');
+        $group = $call->params['group'] ?? null;
+        $server = ($config->servers[$name] ?? throw ServiceError::notFound("There is no server named {$name}."))
+            ->inGroup(is_string($group) || $group === null ? $group : throw ServiceError::invalid("server.group needs 'group': a name, or null for none."));
+        $this->state->save($call->service, $config->withServer($server), $this->by($call));
+
+        return ['server' => self::server($server)];
+    }
+
+    /**
      * server.update with `new_name`: the settings and the name change together; its profiles, cached tools and login
      * follow.
      *
@@ -143,10 +181,8 @@ final readonly class ConfigMethods implements Handler
     {
         $from = $call->string('name');
         $to = $call->string('new_name');
-        $data = $call->params;
-        unset($data['name'], $data['new_name']);
         $old = $config->servers[$from] ?? throw ServiceError::notFound("There is no server named {$from}.");
-        $server = ServerConfig::fromArray($to, $data);
+        $server = ServerConfig::fromArray($to, self::settings($call, $old));
         if (isset($config->servers[$to])) {
             throw ServiceError::invalid("There is a server named {$to} already.");
         }

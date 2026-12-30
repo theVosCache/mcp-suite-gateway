@@ -5,6 +5,26 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Servers can be in a group, such as `dev` and `production`: `server:add --group=dev`, `server:group <server> <group>`, or
+  `g` in the Servers tab. The Overview, Servers and Profiles tabs show the servers per group, `server:list` has a column for
+  it, and `gateway_profiles` and `gateway_status` tell the AI. A group is only a label: it allows or blocks nothing.
+- The overview checks the status of the servers while it is on screen, as the Servers tab did. On both tabs a server
+  that was connected is checked again after five minutes.
+- The Servers tab shows a server's tool filter.
+
+### Changed
+- On the overview "Needs you" is beside the service instead of under it, from 80 columns on. The servers keep their place
+  while they are checked; problems come first only when the servers with their groups do not fit.
+- A list in the TUI that is longer than its pane moves along with the chosen entry.
+
+### Fixed
+- The form that changes a server (`e` in the Servers tab) keeps what it does not show, such as the client ID and scopes of a
+  login, `env` and `timeout`. It dropped them, and it changed arguments that hold a quote or are empty.
+
+### Updating
+- Older versions refuse a `config.yaml` with groups. Before going back to one, take the `group` lines out.
+
 ## [0.7.0] - 2026-12-30
 
 ### Added

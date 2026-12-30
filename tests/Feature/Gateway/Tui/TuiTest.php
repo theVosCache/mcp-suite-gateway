@@ -10,6 +10,7 @@ use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Term\KeyCode;
 use PhpTui\Term\KeyModifiers;
 use PhpTui\Tui\Color\AnsiColor;
+use Symfony\Component\Yaml\Yaml;
 use Tests\Support\FakeHttpUpstream;
 use Tests\Support\FakeOAuthServer;
 use Tests\Support\GatewayProcesses as Gateway;
@@ -72,7 +73,7 @@ it('adds a server through a form, and the change goes through the API', function
     toTab($viewer, 2);
     Keys::type($viewer, 'a');
     Keys::type($viewer, 'notes');
-    Keys::press($viewer, KeyCode::Tab, 2);
+    Keys::press($viewer, KeyCode::Tab, 3);
     Keys::type($viewer, '"'.PHP_BINARY.'" '.dirname(__DIR__, 3).'/Support/fake-upstream.php');
     $viewer->handle(CharKeyEvent::new('s', KeyModifiers::CONTROL));
     $text = until($viewer, 'notes');
@@ -236,16 +237,16 @@ it('aligns the servers and shows the connection of each in colour', function ():
         ->and($colors)->toBe([AnsiColor::LightRed, AnsiColor::LightGreen, AnsiColor::LightYellow]);
 });
 
-it('checks servers only when the Servers tab is shown, and follows a secret set elsewhere', function (): void {
+it('checks servers only when a tab with their status is shown, and follows a secret set elsewhere', function (): void {
     $http = new FakeHttpUpstream('right-token-1234');
     $cli = Gateway::client($this->home);
     $cli->call('server.add', ['name' => 'web', 'type' => 'http', 'url' => $http->url, 'auth' => ['bearer' => 'secret:web-token']]);
     $viewer = screen($this->home, $this->opened);
-    until($viewer, '1 http');
-    until($viewer, 'never there', 0.3);
+    toTab($viewer, 1);
+    until($viewer, 'never there', 0.5);
     $unseen = $cli->call('server.list')['servers'][0]['connection'];
 
-    toTab($viewer, 2);
+    toTab($viewer, 1);
     $missing = until($viewer, 'needs a login or secret', 10);
     $cli->call('secret.set', ['name' => 'web-token', 'value' => 'right-token-1234']);
     $after = until($viewer, 'Status   connected', 10);
@@ -359,4 +360,104 @@ it('shows the logs live', function (): void {
         ->and($text)->toMatch('/^.*\d\d:\d\d:\d\d\s+Orders\s+\S+\s+personal\s*│/m')
         ->and($text)->toMatch('/│\s+fake\s+pid\s+ok\s+\d+ ms\s*│/')
         ->and($text)->toContain('"tool": "pid"');
+});
+
+it('checks the servers on the overview', function (): void {
+    Gateway::client($this->home)->call('server.add', fakeServer($this->home));
+    $viewer = screen($this->home, $this->opened);
+
+    expect(until($viewer, '● fake  connected', 10))->toContain('● fake  connected');
+});
+
+it('puts a server in a group, and keeps it chosen where it goes', function (): void {
+    $cli = Gateway::client($this->home);
+    $cli->call('server.add', [...fakeServer($this->home, 'first'), 'group' => 'dev']);
+    $cli->call('server.add', [...fakeServer($this->home, 'second'), 'group' => 'dev']);
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 2);
+    until($viewer, 'second');
+
+    Keys::type($viewer, 'g');
+    $form = Render::text($viewer->build(), 120, 40);
+    Keys::press($viewer, KeyCode::Backspace, 3);
+    Keys::type($viewer, 'production');
+    Keys::press($viewer, KeyCode::Enter);
+    $text = until($viewer, 'Group    production');
+
+    expect($form)->toContain('Group of first')->toContain('Groups now: dev')
+        ->and($text)->toMatch('/│ dev .*  ● second .*│ production .*> ● first /su')
+        ->and(array_column($cli->call('server.list')['servers'], 'group', 'name'))->toBe(['first' => 'production', 'second' => 'dev']);
+
+    toTab($viewer, 1);
+    expect(until($viewer, 'Profiles'))->toContain('Profile');
+});
+
+it('shows the groups in a profile, and toggles the server it points at', function (): void {
+    $cli = Gateway::client($this->home);
+    $cli->call('server.add', fakeServer($this->home, 'loose'));
+    $cli->call('server.add', [...fakeServer($this->home, 'bus'), 'group' => 'dev']);
+    $cli->call('profile.add', ['name' => 'work', 'servers' => ['loose']]);
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 3);
+    $text = until($viewer, '[x] loose');
+    Keys::press($viewer, KeyCode::Right);
+    Keys::type($viewer, ' ');
+
+    expect($text)->toMatch('/dev .*\[ \] bus .*no group .*\[x\] loose/su')
+        ->and(Gateway::waitFor(fn (): bool => $cli->call('profile.list')['profiles'][0]['servers'] === ['loose', 'bus'], 3))->toBeTrue();
+});
+
+it('keeps in the form of a server what it does not show', function (): void {
+    $cli = Gateway::client($this->home);
+    $crm = ['type' => 'http', 'group' => 'dev', 'url' => 'http://127.0.0.1:9/mcp', 'auth' => ['oauth' => ['client_id' => 'abc', 'scopes' => 'x']], 'tools' => ['except' => ['c', 'd']], 'timeout' => 9.0];
+    $cli->call('server.add', ['name' => 'crm', ...$crm]);
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 2);
+    until($viewer, 'crm');
+    Keys::type($viewer, 'e');
+    Keys::press($viewer, KeyCode::Tab, 3);
+    Keys::type($viewer, '2');
+    $viewer->handle(CharKeyEvent::new('s', KeyModifiers::CONTROL));
+    until($viewer, 'Saved crm.');
+
+    expect(Yaml::parseFile($this->home.'/config.yaml')['servers']['crm'])->toEqual([...$crm, 'url' => 'http://127.0.0.1:9/mcp2']);
+});
+
+it('saves an untouched form without changing a thing', function (array $server): void {
+    $cli = Gateway::client($this->home);
+    $cli->call('server.add', ['name' => 'same', ...$server]);
+    $config = fn (): array => Yaml::parseFile($this->home.'/config.yaml')['servers']['same'];
+    $before = $config();
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 2);
+    until($viewer, 'same');
+    Keys::type($viewer, 'e');
+    $viewer->handle(CharKeyEvent::new('s', KeyModifiers::CONTROL));
+
+    expect(until($viewer, 'Saved same.'))->toContain('Saved same.')
+        ->and($config())->toEqual($before);
+})->with([
+    'quotes and empty arguments' => [['type' => 'stdio', 'command' => '/nonexistent/x', 'args' => ['-c', 'echo "hi there" done', '', '{"a": 1}'], 'env' => ['A' => 'b']]],
+    'no tool allowed' => [['type' => 'stdio', 'command' => '/nonexistent/x', 'tools' => ['only' => []]]],
+    'two headers' => [['type' => 'http', 'url' => 'http://127.0.0.1:9/mcp', 'auth' => ['headers' => ['X-Key' => 'secret:a', 'X-Org' => 'secret:b']]]],
+]);
+
+it('keeps the parts of a command line that is changed, and a renamed server chosen', function (): void {
+    $cli = Gateway::client($this->home);
+    $cli->call('server.add', ['name' => 'a', 'type' => 'stdio', 'command' => '/nonexistent/x', 'args' => ['say "hi"', '', 'b"c'], 'group' => 'dev']);
+    $cli->call('server.add', ['name' => 'b', 'type' => 'stdio', 'command' => '/nonexistent/x', 'group' => 'dev']);
+    $viewer = screen($this->home, $this->opened);
+    toTab($viewer, 2);
+    until($viewer, '● b');
+    Keys::type($viewer, 'e');
+    Keys::type($viewer, '2');
+    Keys::press($viewer, KeyCode::Tab);
+    Keys::type($viewer, 'x');
+    Keys::press($viewer, KeyCode::Tab, 2);
+    Keys::type($viewer, ' more');
+    $viewer->handle(CharKeyEvent::new('s', KeyModifiers::CONTROL));
+    $text = until($viewer, '> ● a2');
+
+    expect($text)->toContain('> ● a2')->toContain('Group    devx')
+        ->and(array_column($cli->call('server.list')['servers'], 'args', 'name')['a2'])->toBe(['say "hi"', '', 'b"c', 'more']);
 });

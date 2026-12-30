@@ -192,3 +192,20 @@ it('writes a log without secrets', function (): void {
 
     expect($log)->toContain('service started')->toContain('service stopped');
 });
+
+it('changes only what is given of the settings to keep', function (): void {
+    $cli = Gateway::client($this->home);
+    $crm = ['name' => 'crm', 'type' => 'http', 'url' => 'https://crm.example/mcp', 'auth' => ['oauth' => ['client_id' => 'abc', 'scopes' => 'x y']], 'timeout' => 9, 'tools' => ['only' => ['a']], 'group' => 'dev'];
+    $cli->call('server.add', $crm);
+    $server = fn (string $name = 'crm'): array => Yaml::parseFile($this->home.'/config.yaml')['servers'][$name];
+
+    $listed = $cli->call('server.list')['servers'][0];
+    $cli->call('server.update', ['name' => 'crm', 'type' => 'http', 'url' => 'https://new.example/mcp', 'group' => 'production', 'keep' => ['auth', 'timeout', 'group', 'env']]);
+    $kept = $server();
+    $cli->call('server.update', ['name' => 'crm', 'new_name' => 'shop', 'type' => 'http', 'url' => 'https://new.example/mcp', 'keep' => ['auth']]);
+
+    expect($listed)->toMatchArray(['group' => 'dev', 'filter' => ['only' => ['a']]])
+        ->and($kept)->toEqual(['type' => 'http', 'group' => 'production', 'url' => 'https://new.example/mcp', 'auth' => ['oauth' => ['client_id' => 'abc', 'scopes' => 'x y']], 'timeout' => 9])
+        ->and($server('shop'))->toEqual(['type' => 'http', 'url' => 'https://new.example/mcp', 'auth' => ['oauth' => ['client_id' => 'abc', 'scopes' => 'x y']]])
+        ->and(fn () => $cli->call('server.update', ['name' => 'shop', 'type' => 'http', 'url' => 'https://new.example/mcp', 'keep' => ['nope']]))->toThrow(ServiceError::class, "'keep' is a list of settings");
+});

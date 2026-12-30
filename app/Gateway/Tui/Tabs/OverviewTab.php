@@ -7,6 +7,8 @@ namespace App\Gateway\Tui\Tabs;
 use App\Gateway\ConnectionState;
 use App\Gateway\Tui\GatewayData;
 use App\Gateway\Tui\LiveTimes;
+use App\Gateway\Tui\ServerChecks;
+use App\Gateway\Tui\ServerGroups;
 use App\Gateway\Tui\ServerStatus;
 use App\Gateway\Tui\SessionCard;
 use App\Gateway\Tui\SessionCards;
@@ -30,20 +32,29 @@ use TheVosCache\McpSuite\Tui\TickResult;
  */
 final class OverviewTab implements Tab
 {
-    private const int SUMMARY_HEIGHT = 7;
+    /** From this width on, what needs the user is beside the service, not under it. */
+    private const int BESIDE_MIN_WIDTH = 80;
+
+    private const int NEEDS_MAX_WIDTH = 48;
 
     /** The sessions keep at least two lines and their border. */
     private const int SESSIONS_MIN_HEIGHT = 4;
 
     private const int COLUMN_GAP = 3;
 
+    /** "not checked yet": the longest status a check goes through, so the columns stay the same during one. */
+    private const int LABEL_WIDTH = 15;
+
     private int $seen = -1;
 
     private readonly LiveTimes $times;
 
+    private readonly ServerChecks $checks;
+
     public function __construct(private readonly GatewayData $data)
     {
         $this->times = new LiveTimes;
+        $this->checks = new ServerChecks($data);
     }
 
     public function title(): string
@@ -61,30 +72,40 @@ final class OverviewTab implements Tab
         $working = count(array_filter($sessions, SessionCard::isWorking(...)));
         $servers = $this->data->servers;
         $types = array_count_values(array_column($servers, 'type'));
-        $summary = implode("\n", [
+        $summary = [
             "Service   pid {$status['pid']}, since {$status['started_at']}",
             "Home      {$status['home']}",
             'Sessions  '.count($sessions).' open'.($working === 0 ? '' : ", {$working} working"),
             'Servers   '.count($servers).($types === [] ? '' : ': '.implode(', ', array_map(fn (int|string $type, int $count): string => "{$count} {$type}", array_keys($types), $types))),
             'Config    '.(($status['config']['problem'] ?? null) === null ? 'ok' : (string) $status['config']['problem']),
-        ]);
-
-        $needs = array_map(fn (array $login): string => "{$login['server']} needs a login            [l] log in", $status['logins_needed'] ?? []);
-
-        $summaryPane = Theme::pane('mcp-gateway '.($status['version'] ?? ''), Theme::text($summary));
-        $needsPane = Theme::pane('Needs you', Theme::text($needs === [] ? 'Nothing.' : implode("\n", $needs), $needs === [] ? Theme::muted() : Theme::notice()));
+        ];
+        $title = 'mcp-gateway '.($status['version'] ?? '');
+        $needs = array_map(strval(...), array_column($status['logins_needed'] ?? [], 'server'));
         $now = $this->data->now();
         $this->times->drawn($sessions, $now);
+        $this->checks->shown();
         $cards = SessionCards::widget($sessions, $now);
-        $needsHeight = max(3, count($needs) + 2);
 
-        // How many lines the servers take depends on the width, which is known only when the screen is drawn.
-        return BufferWidget::new(function (BufferContext $context) use ($servers, $summaryPane, $needsPane, $cards, $needsHeight): void {
-            $room = $context->area->height - self::SUMMARY_HEIGHT - $needsHeight - self::SESSIONS_MIN_HEIGHT - 2;
-            $lines = $room < 1 ? [] : self::serverLines($servers, $context->area->width - 4, $room);
+        // How many lines each part takes depends on the width, which is known only when the screen is drawn.
+        return BufferWidget::new(function (BufferContext $context) use ($servers, $summary, $title, $needs, $cards): void {
+            $width = $context->area->width;
+            $beside = $width >= self::BESIDE_MIN_WIDTH;
+            $needsWidth = $beside ? min(self::NEEDS_MAX_WIDTH, intdiv($width, 3)) : $width;
+            $summaryHeight = self::height($summary, $beside ? $width - $needsWidth : $width);
+            $summaryPane = Theme::pane($title, Theme::text(implode("\n", $summary)));
+            $needsLines = self::needsLines($needs, $needsWidth - 4, $summaryHeight - 2);
+            $needsPane = Theme::pane('Needs you', ParagraphWidget::fromLines(...$needsLines));
+            $top = $beside
+                ? [[Constraint::length($summaryHeight), GridWidget::default()
+                    ->direction(Direction::Horizontal)
+                    ->constraints(Constraint::length($width - $needsWidth), Constraint::length($needsWidth))
+                    ->widgets($summaryPane, $needsPane)]]
+                : [[Constraint::length($summaryHeight), $summaryPane], [Constraint::length(count($needsLines) + 2), $needsPane]];
+
+            $room = $context->area->height - $summaryHeight - ($beside ? 0 : count($needsLines) + 2) - self::SESSIONS_MIN_HEIGHT - 2;
+            $lines = $room < 1 ? [] : self::serverLines($servers, $width - 4, $room);
             $panes = [
-                [Constraint::length(self::SUMMARY_HEIGHT), $summaryPane],
-                [Constraint::length($needsHeight), $needsPane],
+                ...$top,
                 ...($lines === [] ? [] : [[Constraint::length(count($lines) + 2), Theme::pane('Servers', ParagraphWidget::fromLines(...$lines))]]),
                 [Constraint::min(self::SESSIONS_MIN_HEIGHT), $cards],
             ];
@@ -96,10 +117,43 @@ final class OverviewTab implements Tab
     }
 
     /**
-     * Every server with its status, in as many columns as fit, problems first. With more servers than room, the last
-     * line counts the rest by status.
+     * The height of a pane this wide with these lines, where a long one (a problem in config.yaml) goes on in the next.
      *
-     * @param  list<array<string, mixed>>  $servers
+     * @param  list<string>  $lines
+     */
+    private static function height(array $lines, int $width): int
+    {
+        return 2 + array_sum(array_map(fn (string $line): int => 1 + substr_count(wordwrap($line, max(1, $width - 4), "\n", true), "\n"), $lines));
+    }
+
+    /**
+     * The servers that need a login, a line each, and the key for the first one.
+     *
+     * @param  list<string>  $servers
+     * @return list<Line>
+     */
+    private static function needsLines(array $servers, int $width, int $maxLines): array
+    {
+        if ($servers === []) {
+            return [Line::fromSpan(Span::styled('Nothing.', Theme::muted()))];
+        }
+        $shown = count($servers) < $maxLines ? $servers : array_slice($servers, 0, max(1, $maxLines - 2));
+        $more = count($servers) - count($shown);
+        $lines = [
+            ...array_map(fn (string $server): string => self::shortened($server, $width - 14).' needs a login', $shown),
+            ...($more > 0 ? ["… {$more} more"] : []),
+            self::shortened("[l] log in to {$servers[0]}", $width),
+        ];
+
+        return array_map(fn (string $line): Line => Line::fromSpan(Span::styled($line, Theme::notice())), $lines);
+    }
+
+    /**
+     * Every server with its status, per group and in as many columns as fit. A server keeps its place while
+     * it is checked. When the groups do not fit there are no headings, but problems first; when the servers do not fit
+     * either, the last line counts the rest by status.
+     *
+     * @param  list<array<string, mixed>>  $servers  by group
      * @return list<Line>
      */
     private static function serverLines(array $servers, int $width, int $maxLines): array
@@ -107,20 +161,51 @@ final class OverviewTab implements Tab
         if ($servers === []) {
             return [Line::fromSpan(Span::styled('No servers yet.', Theme::muted()))];
         }
-        usort($servers, fn (array $a, array $b): int => self::urgency($a) <=> self::urgency($b));
-        $labelWidth = max(array_map(fn (array $server): int => mb_strlen(ServerStatus::of($server)->label()), $servers));
+        $labelWidth = max(self::LABEL_WIDTH, ...array_map(fn (array $server): int => mb_strlen(ServerStatus::of($server)->label()), $servers));
         $nameWidth = max(array_map(fn (array $server): int => mb_strlen((string) $server['name']), $servers));
         $nameWidth = max(1, min($nameWidth, $width - $labelWidth - 4));
         $columns = max(1, intdiv($width + self::COLUMN_GAP, $nameWidth + $labelWidth + 4 + self::COLUMN_GAP));
 
-        $fits = count($servers) <= $columns * $maxLines;
-        $shown = $fits ? $servers : array_slice($servers, 0, $columns * ($maxLines - 1));
-        $cells = array_map(fn (array $server): array => self::serverCell($server, $nameWidth, $labelWidth), $shown);
+        $lines = [];
+        $group = [];
+        foreach ($servers as $index => $server) {
+            $heading = ServerGroups::heading($servers, $index);
+            if ($heading !== null) {
+                $lines = [...$lines, ...self::rows($group, $columns, $nameWidth, $labelWidth), Line::fromSpan(Span::styled(self::shortened($heading, $width), Theme::accent()))];
+                $group = [];
+            }
+            $group[] = $server;
+        }
+        $lines = [...$lines, ...self::rows($group, $columns, $nameWidth, $labelWidth)];
+        if (count($lines) <= $maxLines) {
+            return $lines;
+        }
+
+        usort($servers, fn (array $a, array $b): int => self::urgency($a) <=> self::urgency($b));
+        if (count($servers) <= $columns * $maxLines) {
+            return self::rows($servers, $columns, $nameWidth, $labelWidth);
+        }
+        $shown = array_slice($servers, 0, $columns * ($maxLines - 1));
+
+        return [...self::rows($shown, $columns, $nameWidth, $labelWidth), self::restLine(array_slice($servers, count($shown)), $shown === [])];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $servers
+     * @return list<Line>
+     */
+    private static function rows(array $servers, int $columns, int $nameWidth, int $labelWidth): array
+    {
+        $cells = array_map(fn (array $server): array => self::serverCell($server, $nameWidth, $labelWidth), $servers);
         // Only between the columns: a line that is wider than the pane goes on in the next one, and pushes the last ones out.
         $gap = Span::fromString(str_repeat(' ', self::COLUMN_GAP));
-        $lines = array_map(fn (array $row): Line => Line::fromSpans(...array_slice(array_merge(...array_map(fn (array $cell): array => [$gap, ...$cell], $row)), 1)), array_chunk($cells, $columns));
 
-        return $fits ? $lines : [...$lines, self::restLine(array_slice($servers, count($shown)), $shown === [])];
+        return array_map(fn (array $row): Line => Line::fromSpans(...array_slice(array_merge(...array_map(fn (array $cell): array => [$gap, ...$cell], $row)), 1)), array_chunk($cells, max(1, $columns)));
+    }
+
+    private static function shortened(string $text, int $width): string
+    {
+        return mb_strlen($text) > $width ? mb_substr($text, 0, max(0, $width - 1)).'…' : $text;
     }
 
     /**
@@ -152,8 +237,7 @@ final class OverviewTab implements Tab
     private static function serverCell(array $server, int $nameWidth, int $labelWidth): array
     {
         $status = ServerStatus::of($server);
-        $name = (string) $server['name'];
-        $name = mb_strlen($name) > $nameWidth ? mb_substr($name, 0, $nameWidth - 1).'…' : $name;
+        $name = self::shortened((string) $server['name'], $nameWidth);
         $labelStyle = self::labelStyle($status);
         $nameStyle = self::urgency($server) < 2 ? $labelStyle : Style::default();
 
@@ -217,7 +301,8 @@ final class OverviewTab implements Tab
     public function tick(): TickResult
     {
         $this->data->tick();
-        if ($this->seen !== $this->data->version) {
+        $look = $this->checks->tick();
+        if ($look || $this->seen !== $this->data->version) {
             $this->seen = $this->data->version;
 
             return TickResult::Redraw;

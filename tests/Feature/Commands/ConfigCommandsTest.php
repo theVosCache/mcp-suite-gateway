@@ -72,3 +72,26 @@ it('shows the status, also as JSON', function (): void {
         ->and($json['home'])->toBe($this->home)
         ->and($json['servers'])->toBe([['name' => 'aibus', 'type' => 'stdio', 'auth' => 'none']]);
 });
+
+it('puts servers in groups', function (): void {
+    $group = fn (): ?string => json_decode(Gateway::cli($this->home, ['server:list', '--json'])->getOutput(), true)['servers'][0]['group'];
+    Gateway::cli($this->home, ['server:add', 'aibus', '--stdio=/bin/aibus', '--group=dev']);
+    $added = $group();
+    $list = Gateway::cli($this->home, ['server:list']);
+    Gateway::cli($this->home, ['server:update', 'aibus', '--stdio=/bin/aibus2']);
+    $updated = $group();
+    $move = Gateway::cli($this->home, ['server:group', 'aibus', 'production']);
+    $moved = $group();
+    $out = Gateway::cli($this->home, ['server:group', 'aibus']);
+    $unknown = Gateway::cli($this->home, ['server:group', 'nope', 'dev']);
+
+    expect($added)->toBe('dev')
+        ->and($list->getOutput())->toMatch('/aibus\s+\| dev /')
+        ->and($updated)->toBe('dev')
+        ->and($move->getOutput())->toContain('aibus is in the group production.')
+        ->and($moved)->toBe('production')
+        ->and($out->getOutput())->toContain('aibus is in no group.')
+        ->and($group())->toBeNull()
+        ->and($unknown->getExitCode())->toBe(1)
+        ->and($unknown->getErrorOutput())->toContain('There is no server named nope.');
+});

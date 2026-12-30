@@ -27,8 +27,9 @@ final class ServerListCommand extends GatewayCommand
             return self::SUCCESS;
         }
 
-        $this->table(['Server', 'Type', 'Runs', 'Auth'], array_map(fn (array $server): array => [
+        $this->table(['Server', 'Group', 'Type', 'Runs', 'Auth'], array_map(fn (array $server): array => [
             $server['name'],
+            $server['group'] ?? '',
             $server['type'],
             $server['type'] === 'stdio' ? trim($server['command'].' '.implode(' ', $server['args'])) : $server['url'],
             $server['auth'],

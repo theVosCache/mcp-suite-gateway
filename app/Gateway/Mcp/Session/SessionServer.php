@@ -429,13 +429,15 @@ final class SessionServer implements UpstreamHandler
             return 'There are no profiles this session may use. The user adds them with `mcp-gateway profile:add`.';
         }
         $lines = [];
+        $groups = $this->serverGroups();
         foreach ($profiles as $name => $servers) {
             $lines[] = "{$name}:";
             foreach ($servers as $server) {
                 $config = $this->upstreams->server($server);
                 $kind = $config instanceof ServerConfig ? $config->type.($config->authKind() === 'none' ? '' : ", {$config->authKind()}") : 'unknown';
                 $state = $this->upstreams->isConnected($server) ? 'connected' : 'not connected';
-                $lines[] = "  {$server} ({$kind}, {$state})";
+                $group = isset($groups[$server]) ? "group {$groups[$server]}, " : '';
+                $lines[] = "  {$server} ({$group}{$kind}, {$state})";
             }
         }
 
@@ -450,9 +452,46 @@ final class SessionServer implements UpstreamHandler
             "Session {$this->session}.",
             'Name: '.($this->name === null ? 'none yet (give one with gateway_name).' : "{$this->name}."),
             'Profile: '.($this->profiles === [] ? 'none picked (use gateway_use).' : $this->profileLabel().'.'),
+            ...$this->groupLines(),
             'Connected: '.($connected === [] ? 'nothing yet (servers start on their first call).' : implode(', ', $connected).'.'),
             'Logins needed: '.$this->loginsNeeded(),
         ]);
+    }
+
+    /**
+     * The groups as they are now: the session's own configuration is as old as its last gateway_use.
+     *
+     * @return array<string, string|null>
+     */
+    private function serverGroups(): array
+    {
+        try {
+            return array_column($this->link->call('server.list')['servers'], 'group', 'name');
+        } catch (Throwable) {
+            return array_map(fn (ServerConfig $server): ?string => $server->group, $this->upstreams->config()->servers);
+        }
+    }
+
+    /**
+     * Which of the session's servers are production, dev, or what else the user calls it; nothing without groups.
+     *
+     * @return list<string>
+     */
+    private function groupLines(): array
+    {
+        $groups = [];
+        $groupOf = $this->serverGroups();
+        foreach ($this->servers as $server) {
+            if (isset($groupOf[$server])) {
+                $groups[$groupOf[$server]][] = $server;
+            }
+        }
+
+        return $groups === [] ? [] : ['Groups: '.implode('; ', array_map(
+            fn (int|string $group, array $servers): string => "{$group}: ".implode(', ', $servers),
+            array_keys($groups),
+            $groups,
+        )).'.'];
     }
 
     private function loginsNeeded(): string

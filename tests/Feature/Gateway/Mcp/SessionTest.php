@@ -261,3 +261,18 @@ it('keeps empty JSON objects as objects in tool lists, arguments and results', f
         ->and($args['result']['content'][0]['text'])->toBe('{"filter":{},"list":[]}')
         ->and($nested)->toContain('"structuredContent":{"empty":{},"list":[]},"_meta":{}');
 });
+
+it('tells the AI in which group each server is', function (): void {
+    Gateway::client($this->home)->call('server.group', ['name' => 'fake', 'group' => 'production']);
+    $session = new McpSession($this->home);
+    $session->initialize();
+    $session->call('gateway_use', ['profile' => 'personal']);
+
+    expect($session->text('gateway_profiles'))->toContain('fake (group production, stdio, connected)')
+        ->and($session->text('gateway_status'))->toContain('Groups: production: fake.');
+
+    Gateway::client($this->home)->call('server.group', ['name' => 'fake', 'group' => 'dev']);
+
+    expect($session->text('gateway_profiles'))->toContain('fake (group dev, stdio, connected)')
+        ->and($session->text('gateway_status'))->toContain('Groups: dev: fake.');
+});

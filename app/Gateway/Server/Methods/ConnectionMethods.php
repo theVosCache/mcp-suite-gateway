@@ -14,8 +14,8 @@ use TheVosCache\McpSuite\Service\Server\ServiceError;
 
 /**
  * upstream.status (a worker says how its contact with a server went) and server.check (the user: try the servers
- * nothing is known of, or that were not there a while ago, each in a one-off worker). server.check answers at once; the results come as server.status
- * events.
+ * nothing is known of, or not since a while, each in a one-off worker). server.check answers at once; the results come as
+ * server.status events.
  */
 final readonly class ConnectionMethods implements Handler
 {
@@ -57,7 +57,7 @@ final readonly class ConnectionMethods implements Handler
     {
         $checking = [];
         foreach ($this->state->config($call->service)->servers as $server) {
-            if (! $this->isDue($server) || $this->needsLogin($server)) {
+            if (! ConnectionState::isDue($this->state->connections->get($server->name)) || $this->needsLogin($server)) {
                 continue;
             }
             $this->start($server, $call->service);
@@ -80,15 +80,6 @@ final readonly class ConnectionMethods implements Handler
                 }
             },
         );
-    }
-
-    /** Nothing is known of it, or it was not there a while ago. */
-    private function isDue(ServerConfig $server): bool
-    {
-        $connection = $this->state->connections->get($server->name);
-
-        return $connection === null
-            || ($connection['state'] === ConnectionState::Failed->value && time() - (int) strtotime($connection['at']) >= ConnectionState::RETRY_SECONDS);
     }
 
     private function needsLogin(ServerConfig $server): bool

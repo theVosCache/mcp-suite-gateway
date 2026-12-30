@@ -159,12 +159,12 @@ final class ServiceState
         $service->emit('config.changed', ['by' => $by]);
     }
 
-    /** What was seen of a server says nothing once its configuration is another one. */
+    /** What was seen of a server says nothing once its configuration is another one; its group is only a label. */
     private function forgetChanged(GatewayConfig $old): void
     {
         $servers = $this->config->current()->servers;
         foreach ($old->servers as $name => $server) {
-            if (! isset($servers[$name]) || $servers[$name] != $server) {
+            if (! isset($servers[$name]) || $servers[$name]->inGroup(null) != $server->inGroup(null)) {
                 $this->checks->stop($name);
                 $this->connections->configChanged($name);
             }
