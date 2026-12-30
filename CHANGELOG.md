@@ -5,6 +5,8 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-30
+
 ### Added
 - Ready for Homebrew: in a cask `self-update` changes nothing and names the `brew upgrade` command, and `service:install`
   saves paths that stay the same after an upgrade. The cask itself is not available yet.
