@@ -52,3 +52,11 @@ it('stops the service before setup, under its old name too', function (string $n
         ->and($stop->getOutput())->toContain('Stopped the mcp-gateway service.')
         ->and(Gateway::waitFor(fn (): bool => ! $service->isRunning(), 5.0))->toBeTrue();
 })->with(['serve:stop', 'stop']);
+
+it('has nothing to stop when no service runs, also before setup, as Homebrew stops it before every upgrade', function (string $name): void {
+    $stop = Gateway::cli($this->home, [$name], ['MCP_GATEWAY_SETUP_EXECUTED' => 'false']);
+
+    expect($stop->getExitCode())->toBe(0)
+        ->and($stop->getOutput())->toContain('is not running')
+        ->and(file_exists(Gateway::socket($this->home)))->toBeFalse();
+})->with(['serve:stop', 'stop']);

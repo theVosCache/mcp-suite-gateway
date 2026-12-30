@@ -10,6 +10,7 @@ use App\Gateway\Mcp\Session\Worker;
 use App\Gateway\Mcp\Upstream\UpstreamFactory;
 use App\Gateway\Mcp\Upstream\Upstreams;
 use Illuminate\Console\Command;
+use TheVosCache\McpSuite\Service\Server\OwnFile;
 use TheVosCache\McpSuite\Service\Server\ServiceDefinition;
 use Throwable;
 
@@ -29,6 +30,9 @@ final class WorkerCommand extends Command
 
     public function handle(ServiceDefinition $definition): int
     {
+        // An upgrade may remove the PHAR while this runs, and stopping the upstream processes still loads classes.
+        OwnFile::hold();
+
         $refresh = $this->option('refresh');
         $session = $this->option('session');
         $client = $definition->client(['client' => 'worker', 'name' => 'mcp-gateway worker', 'session' => is_string($session) ? $session : null], false);

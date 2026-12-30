@@ -5,6 +5,25 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Ready for Homebrew: in a cask `self-update` changes nothing and names the `brew upgrade` command, and `service:install`
+  saves paths that stay the same after an upgrade. The cask itself is not available yet.
+- The service stops itself within a few seconds when its own file is removed or replaced, with its sessions and their
+  servers. The next command, client or launchd starts the installed version.
+- The tests run on PHP 8.6 too.
+
+### Changed
+- `serve:stop` waits until the service is gone, 30 seconds at most, and fails when it still runs. Before, it always said
+  "Stopped" after 5 seconds. It succeeds when nothing runs. With launchd it says that launchd starts the service again.
+- The common package is 0.6.0 and the service package 0.5.0. The license is MIT.
+
+### Fixed
+- A session's worker keeps working, and stops its servers cleanly, when the file of `mcp-gateway` is removed meanwhile.
+
+### Updating
+- Where `service:install` or `setup` was used with Homebrew's PHP: run `mcp-gateway service:install` again after the update.
+- Put your own build in place with `mv`, not with `cp` over the running one.
+
 ### Changed
 - The license is MIT, see `LICENSE`. It was `proprietary`.
 
