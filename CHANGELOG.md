@@ -5,6 +5,8 @@ versions follow [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-30
+
 ### Added
 - Servers can be in a group, such as `dev` and `production`: `server:add --group=dev`, `server:group <server> <group>`, or
   `g` in the Servers tab. The Overview, Servers and Profiles tabs show the servers per group, `server:list` has a column for
