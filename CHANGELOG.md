@@ -15,17 +15,15 @@ versions follow [semantic versioning](https://semver.org/).
 ### Changed
 - `serve:stop` waits until the service is gone, 30 seconds at most, and fails when it still runs. Before, it always said
   "Stopped" after 5 seconds. It succeeds when nothing runs. With launchd it says that launchd starts the service again.
-- The common package is 0.6.0 and the service package 0.5.0. The license is MIT.
+- The common package is 0.6.0 and the service package 0.5.1.
+- The license is MIT, see `LICENSE`. It was `proprietary`.
 
 ### Fixed
-- A session's worker keeps working, and stops its servers cleanly, when the file of `mcp-gateway` is removed meanwhile.
+- The processes of an open session end cleanly when the file of `mcp-gateway` is removed or replaced meanwhile.
 
 ### Updating
 - Where `service:install` or `setup` was used with Homebrew's PHP: run `mcp-gateway service:install` again after the update.
 - Put your own build in place with `mv`, not with `cp` over the running one.
-
-### Changed
-- The license is MIT, see `LICENSE`. It was `proprietary`.
 
 ## [0.6.1] - 2026-12-29
 
