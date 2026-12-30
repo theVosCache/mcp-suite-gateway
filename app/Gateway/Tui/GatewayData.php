@@ -20,7 +20,7 @@ final class GatewayData
     /** @var list<array<string, mixed>> */
     public array $sessions = [];
 
-    /** @var list<array<string, mixed>> */
+    /** @var list<array<string, mixed>> by group, see ServerGroups */
     public array $servers = [];
 
     /** @var list<array{name: string, servers: list<string>}> */
@@ -126,7 +126,7 @@ final class GatewayData
         return $answer;
     }
 
-    /** Has the service try the servers it knows nothing of yet; the results come as events. */
+    /** Has the service try the servers it knows nothing of, or not since a while; the results come as events. */
     public function checkServers(): void
     {
         try {
@@ -147,7 +147,7 @@ final class GatewayData
         match ($part) {
             'status' => $this->status = $this->backend->call('status'),
             'sessions' => $this->sessions = array_values($this->backend->call('session.list')['sessions'] ?? []),
-            'servers' => $this->servers = array_values($this->backend->call('server.list')['servers'] ?? []),
+            'servers' => $this->servers = ServerGroups::sorted($this->backend->call('server.list')['servers'] ?? []),
             'profiles' => $this->profiles = array_values($this->backend->call('profile.list')['profiles'] ?? []),
             'secrets' => $this->secrets = array_values($this->backend->call('secret.list')['secrets'] ?? []),
             'calls', 'refresh', 'gateway' => $this->logs[$part] = array_values($this->backend->call('log.tail', ['kind' => $part, 'lines' => 200])['lines'] ?? []),

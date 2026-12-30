@@ -48,3 +48,16 @@ it('says plainly what is wrong with a server', function (string $name, array $da
     'an unknown key' => ['a', ['type' => 'stdio', 'command' => 'x', 'comand' => 'y'], "Server 'a' has an unknown setting: comand."],
     'a name with a double underscore' => ['a__b', ['type' => 'stdio', 'command' => 'x'], "'a__b' cannot be a server name"],
 ]);
+
+it('keeps the group of a server, and writes none when it has none', function (): void {
+    $server = ServerConfig::fromArray('a', ['type' => 'stdio', 'command' => 'x', 'group' => ' Dev tools ']);
+
+    expect($server->group)->toBe('Dev tools')
+        ->and($server->toArray())->toBe(['type' => 'stdio', 'group' => 'Dev tools', 'command' => 'x'])
+        ->and($server->inGroup('')->toArray())->toBe(['type' => 'stdio', 'command' => 'x'])
+        ->and(ServerConfig::fromArray('a', ['type' => 'http', 'url' => 'http://a', 'group' => 2027])->group)->toBe('2027');
+});
+
+it('refuses a group that is not a short name', function (mixed $group): void {
+    ServerConfig::fromArray('a', ['type' => 'stdio', 'command' => 'x', 'group' => $group]);
+})->with([[['dev']], [true], ["dev\nprod"], ["dev\e[2J"], [str_repeat('a', 31)], ['-dev']])->throws(ConfigProblem::class, "Server 'a' has a group that is not a short name");

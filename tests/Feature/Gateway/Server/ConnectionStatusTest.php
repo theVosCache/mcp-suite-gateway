@@ -7,6 +7,7 @@ use Tests\Support\FakeHttpUpstream;
 use Tests\Support\FakeOAuthServer;
 use Tests\Support\GatewayProcesses as Gateway;
 use Tests\Support\McpSession;
+use TheVosCache\McpSuite\Service\Server\ServiceError;
 
 beforeEach(fn () => Gateway::serve($this->home));
 
@@ -261,4 +262,17 @@ it('follows an OAuth login and logout', function (): void {
         ->and($loggedIn)->toBeNull()
         ->and($connected)->toBeTrue()
         ->and(connectionOf($this->home, 'crm')['state'])->toBe('login');
+});
+
+it('keeps what it saw when only the group of a server changes', function (): void {
+    $cli = Gateway::client($this->home);
+    $cli->call('server.add', fakeServer($this->home));
+    $cli->call('server.check');
+    $connected = waitForState($this->home, 'fake', 'connected');
+    $cli->call('server.group', ['name' => 'fake', 'group' => 'dev']);
+
+    expect($connected)->toBeTrue()
+        ->and(connectionOf($this->home, 'fake')['state'])->toBe('connected')
+        ->and($cli->call('server.list')['servers'][0]['group'])->toBe('dev')
+        ->and(fn () => $cli->call('server.group', ['name' => 'fake', 'group' => ['dev']]))->toThrow(ServiceError::class);
 });

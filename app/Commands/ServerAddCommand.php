@@ -20,6 +20,7 @@ class ServerAddCommand extends GatewayCommand
         {--header=* : Header=secret name, such as X-Api-Key=search}
         {--only=* : Show only this tool (repeat for more)}
         {--except=* : Hide this tool (repeat for more)}
+        {--group= : The group it is shown under, such as dev or production}
         {--timeout= : Seconds a call may take (default: none for stdio)}';
 
     protected $description = 'Add an upstream server';
@@ -34,13 +35,22 @@ class ServerAddCommand extends GatewayCommand
         if ($server === null) {
             return self::FAILURE;
         }
-        $answer = $this->callService($this->method, $server);
+        $answer = $this->callService($this->method, $this->params($server));
         if ($answer === null) {
             return self::FAILURE;
         }
         $this->info("{$this->done} server {$answer['server']['name']} ({$answer['server']['type']}, auth {$answer['server']['auth']}).");
 
         return self::SUCCESS;
+    }
+
+    /**
+     * @param  array<string, mixed>  $server
+     * @return array<string, mixed>
+     */
+    protected function params(array $server): array
+    {
+        return $server;
     }
 
     /**
@@ -85,6 +95,10 @@ class ServerAddCommand extends GatewayCommand
         }
         if (is_numeric($this->option('timeout'))) {
             $server['timeout'] = (float) $this->option('timeout');
+        }
+
+        if (is_string($this->option('group'))) {
+            $server['group'] = $this->option('group');
         }
 
         return $server;

@@ -51,7 +51,7 @@ final class GatewayService extends ServiceDefinition
     /** What the user's clients (CLI, TUI) may call; a web app the same, without setting or forgetting secrets. */
     public const array MANAGEMENT = [
         'service.stop',
-        'server.list', 'server.add', 'server.update', 'server.remove', 'server.check',
+        'server.list', 'server.add', 'server.update', 'server.group', 'server.remove', 'server.check',
         'profile.list', 'profile.add', 'profile.update', 'profile.remove',
         'session.list', 'session.close', 'tools.refresh', 'log.tail',
         'secret.set', 'secret.forget', 'secret.list',

@@ -9,6 +9,8 @@ use Closure;
 use PhpTui\Term\Event\CharKeyEvent;
 use PhpTui\Term\Event\CodedKeyEvent;
 use PhpTui\Term\KeyCode;
+use PhpTui\Tui\Extension\Core\Widget\Buffer\BufferContext;
+use PhpTui\Tui\Extension\Core\Widget\BufferWidget;
 use PhpTui\Tui\Extension\Core\Widget\GridWidget;
 use PhpTui\Tui\Extension\Core\Widget\ParagraphWidget;
 use PhpTui\Tui\Layout\Constraint;
@@ -67,6 +69,12 @@ abstract class ListTab implements Tab
 
     /** A sign in front of an entry that keeps its own colour, also when the entry is chosen. */
     protected function marker(int $index): ?Span
+    {
+        return null;
+    }
+
+    /** A line above an entry, which is no entry itself. */
+    protected function heading(int $index): ?string
     {
         return null;
     }
@@ -181,19 +189,34 @@ abstract class ListTab implements Tab
             : Theme::overlay($main, $this->question['title'], $this->question['text']."\n\n".Theme::confirmButtons($this->answer, $this->question['label']));
     }
 
-    /** The left side: a line (or more) per item. */
+    /** The left side: a line (or more) per item, moved up when the chosen one would be below the pane. */
     protected function listPane(): Widget
     {
         $items = $this->items();
-        $lines = $items === []
-            ? [Line::fromSpan(Span::styled($this->empty(), Theme::muted()))]
-            : array_merge(...array_map(fn (string $item, int $index): array => array_map(
-                fn (string $line, int $row): Line => $this->line($line, $index, $row),
-                explode("\n", $item),
-                array_keys(explode("\n", $item)),
-            ), $items, array_keys($items)));
+        if ($items === []) {
+            return Theme::pane($this->listTitle(), ParagraphWidget::fromLines(Line::fromSpan(Span::styled($this->empty(), Theme::muted()))));
+        }
 
-        return Theme::pane($this->listTitle(), ParagraphWidget::fromLines(...$lines));
+        // A line is cut to the pane's width, known only when it is drawn: one that goes on in the next pushes others out.
+        return BufferWidget::new(function (BufferContext $context) use ($items): void {
+            $width = max(1, $context->area->width - 4);
+            $entries = array_map(fn (string $item, int $index): array => [
+                ...($this->heading($index) === null ? [] : [Line::fromSpan(Span::styled(self::cut($this->heading($index), $width), Theme::muted()))]),
+                ...array_map(
+                    fn (string $line, int $row): Line => $this->line($line, $index, $row, $width),
+                    explode("\n", $item),
+                    array_keys(explode("\n", $item)),
+                ),
+            ], $items, array_keys($items));
+            $end = array_sum(array_map(count(...), array_slice($entries, 0, $this->selected + 1)));
+            $lines = array_slice(array_merge(...$entries), max(0, $end - max(1, $context->area->height - 2)));
+            $context->draw(Theme::pane($this->listTitle(), ParagraphWidget::fromLines(...$lines)));
+        });
+    }
+
+    private static function cut(string $line, int $width): string
+    {
+        return mb_strimwidth(rtrim($line), 0, max(1, $width), '…', 'UTF-8');
     }
 
     /** The right side: the chosen item. */
@@ -202,17 +225,17 @@ abstract class ListTab implements Tab
         return Theme::pane($this->detailTitle(), Theme::text($this->items() === [] ? '' : $this->detail()));
     }
 
-    private function line(string $line, int $index, int $row): Line
+    private function line(string $line, int $index, int $row, int $width): Line
     {
         $chosen = $index === $this->selected;
         $start = $chosen && $row === 0 ? '> ' : '  ';
         $marker = $this->marker($index);
         $style = $chosen ? Theme::highlight() : Style::default();
         if (! $marker instanceof Span) {
-            return Line::fromSpan(Span::styled($start.$line, $style));
+            return Line::fromSpan(Span::styled($start.self::cut($line, $width - 2), $style));
         }
 
-        return Line::fromSpans(Span::styled($start, $style), $row === 0 ? $marker : Span::fromString(' '), Span::fromString(' '), Span::styled($line, $style));
+        return Line::fromSpans(Span::styled($start, $style), $row === 0 ? $marker : Span::fromString(' '), Span::fromString(' '), Span::styled(self::cut($line, $width - 4), $style));
     }
 
     public function isEditing(): bool

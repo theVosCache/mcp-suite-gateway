@@ -10,7 +10,11 @@ namespace App\Gateway\Config;
  */
 final readonly class ServerConfig
 {
-    private const array KEYS = ['type', 'command', 'args', 'env', 'url', 'auth', 'tools', 'timeout'];
+    /** The settings of a server, as config.yaml names them. */
+    public const array KEYS = ['type', 'group', 'command', 'args', 'env', 'url', 'auth', 'tools', 'timeout'];
+
+    /** What tells groups apart on a screen and in an answer to an AI: one short line. */
+    private const string GROUP = '/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,29}$/uD';
 
     private const string SECRET = '/^secret:[A-Za-z0-9_.-]+$/';
 
@@ -33,6 +37,7 @@ final readonly class ServerConfig
         public ?array $toolsOnly = null,
         public ?array $toolsExcept = null,
         public ?float $timeout = null,
+        public ?string $group = null,
     ) {}
 
     public static function checkName(string $name): void
@@ -58,6 +63,7 @@ final readonly class ServerConfig
         [$only, $except] = self::tools($name, $data['tools'] ?? null);
         $timeout = isset($data['timeout']) && is_numeric($data['timeout']) ? (float) $data['timeout'] : null;
         $env = self::stringMap($name, 'env', $data['env'] ?? []);
+        $group = self::group($name, $data['group'] ?? null);
 
         if ($type === 'stdio') {
             $command = $data['command'] ?? null;
@@ -65,7 +71,7 @@ final readonly class ServerConfig
             $args = $data['args'] ?? [];
             throw_if(! is_array($args) || ! array_is_list($args), ConfigProblem::class, "Server '{$name}' has args that are not a list.");
 
-            return new self($name, 'stdio', trim($command), array_map(strval(...), $args), $env, toolsOnly: $only, toolsExcept: $except, timeout: $timeout);
+            return new self($name, 'stdio', trim($command), array_map(strval(...), $args), $env, toolsOnly: $only, toolsExcept: $except, timeout: $timeout, group: $group);
         }
 
         $url = $data['url'] ?? null;
@@ -73,7 +79,13 @@ final readonly class ServerConfig
         $scheme = parse_url($url, PHP_URL_SCHEME);
         throw_unless(in_array($scheme, ['http', 'https'], true), ConfigProblem::class, "Server '{$name}' needs an http or https url, not {$url}.");
 
-        return new self($name, 'http', url: $url, auth: self::auth($name, $data['auth'] ?? null), toolsOnly: $only, toolsExcept: $except, timeout: $timeout);
+        return new self($name, 'http', url: $url, auth: self::auth($name, $data['auth'] ?? null), toolsOnly: $only, toolsExcept: $except, timeout: $timeout, group: $group);
+    }
+
+    /** The same server in another group, or in none. */
+    public function inGroup(?string $group): self
+    {
+        return self::fromArray($this->name, [...$this->toArray(), 'group' => $group]);
     }
 
     /** none, oauth, bearer or headers. */
@@ -116,6 +128,9 @@ final readonly class ServerConfig
     public function toArray(): array
     {
         $data = ['type' => $this->type];
+        if ($this->group !== null) {
+            $data['group'] = $this->group;
+        }
         if ($this->type === 'stdio') {
             $data['command'] = $this->command;
             if ($this->args !== []) {
@@ -141,6 +156,20 @@ final readonly class ServerConfig
         }
 
         return $data;
+    }
+
+    private static function group(string $name, mixed $group): ?string
+    {
+        if ($group === null) {
+            return null;
+        }
+        $label = is_string($group) || is_int($group) ? trim((string) $group) : null;
+        if ($label === '') {
+            return null;
+        }
+        throw_if($label === null || preg_match(self::GROUP, $label) !== 1, ConfigProblem::class, "Server '{$name}' has a group that is not a short name: letters, digits, spaces, . - and _, 30 at most.");
+
+        return $label;
     }
 
     /**

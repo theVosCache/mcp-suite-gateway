@@ -7,9 +7,9 @@ namespace Tests\Support;
 use App\Gateway\Tui\Backend;
 
 /**
- * A service for the TUI's tests: it answers what the test put in it.
+ * A service for the TUI's tests: it answers what the test put in it. Meant to be extended.
  */
-final class FakeBackend implements Backend
+class FakeBackend implements Backend
 {
     /** @var list<array<string, mixed>> given at the next tick */
     public array $events = [];

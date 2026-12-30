@@ -38,6 +38,7 @@ mcp-gateway secret:set search                       # asked hidden
 mcp-gateway server:add crm --http=https://crm.example/mcp --oauth
 mcp-gateway login crm                               # in the browser; the gateway keeps the tokens fresh
 mcp-gateway profile:add work notes search crm
+mcp-gateway server:group crm production             # optional: shown per group in the TUI, and named to the AI
 ```
 
 Then one entry in the client: `{"command": "mcp-gateway", "args": ["mcp"]}`. A session picks a profile with the

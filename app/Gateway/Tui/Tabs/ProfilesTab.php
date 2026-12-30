@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Gateway\Tui\Tabs;
 
+use App\Gateway\Tui\ServerGroups;
 use PhpTui\Term\Event\CodedKeyEvent;
 use PhpTui\Term\KeyCode;
 use TheVosCache\McpSuite\Tui\Form;
+use TheVosCache\McpSuite\Tui\TickResult;
 
 /**
  * The profiles: add, remove, and which servers each holds (→ to the servers, space toggles one).
@@ -16,6 +18,9 @@ final class ProfilesTab extends ListTab
     private bool $inServers = false;
 
     private int $server = 0;
+
+    /** The name of the server pointed at: a change of a group moves it to another place in the list. */
+    private ?string $pointed = null;
 
     public function title(): string
     {
@@ -54,6 +59,10 @@ final class ProfilesTab extends ListTab
         $profile = $this->current();
         $lines = [];
         foreach (array_column($this->data->servers, 'name') as $index => $name) {
+            $heading = ServerGroups::heading($this->data->servers, $index);
+            if ($heading !== null) {
+                $lines[] = $heading;
+            }
             $mark = in_array($name, $profile['servers'], true) ? '[x]' : '[ ]';
             $lines[] = ($this->inServers && $index === $this->server ? '> ' : '  ')."{$mark} {$name}";
         }
@@ -78,10 +87,21 @@ final class ProfilesTab extends ListTab
                 KeyCode::Left => $this->inServers = false,
                 default => null,
             };
+            $this->pointed = $this->data->servers[$this->server]['name'] ?? null;
 
             return;
         }
         parent::handle($event);
+    }
+
+    public function tick(): TickResult
+    {
+        $result = parent::tick();
+        $index = array_search($this->pointed, array_column($this->data->servers, 'name'), true);
+        $this->server = $index === false ? min($this->server, max(0, count($this->data->servers) - 1)) : $index;
+        $this->pointed = $this->data->servers[$this->server]['name'] ?? null;
+
+        return $result;
     }
 
     protected function codedKey(KeyCode $code): void
@@ -89,6 +109,7 @@ final class ProfilesTab extends ListTab
         if ($code === KeyCode::Right && $this->current()['name'] !== '' && $this->data->servers !== []) {
             $this->inServers = true;
             $this->server = 0;
+            $this->pointed = $this->data->servers[0]['name'];
         }
     }
 
